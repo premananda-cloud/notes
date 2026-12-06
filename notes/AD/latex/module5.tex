@@ -1,0 +1,1307 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+\usepackage{needspace}   % keeps a section heading together with some text below it
+\newcommand{\chk}{{\setlength{\fboxsep}{0pt}\framebox[1.2ex]{\rule{0pt}{1.2ex}}}}  % empty checkbox
+
+\begin{document}
+
+\moduletitle{5}{App Deployment, Debugging\\and Project Development}{%
+Debugging: Logcat, Debugger, Profiler, Inspectors \textbullet\ Testing: JUnit, Mockito, Espresso \textbullet\
+Release Builds, R8 and Versioning \textbullet\ App Signing and Android App Bundles \textbullet\
+Publishing on Google Play \textbullet\ Final Mini Project \textbullet\ Lab 10}
+
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Overview: From Working Code to a Published App}
+% ============================================================
+Modules 1--4 taught you how to \emph{build} an app. Module 5 is about everything else that turns a
+project into a product: finding and fixing bugs, proving that the app works, packaging it safely, and
+delivering it to real users. It ends with a \textbf{final mini project} that ties the whole course together.
+
+\begin{center}
+\begin{tikzpicture}[
+  st/.style={rectangle,rounded corners=3pt,draw=ModBlue,fill=ModBlue!10,minimum width=2.3cm,minimum height=0.9cm,font=\footnotesize\bfseries,align=center},
+  ar/.style={-{Stealth},thick,ModBlue},
+  lab/.style={font=\scriptsize,ModBlue}]
+  \node[st] (dev) {Develop};
+  \node[st,right=0.4cm of dev] (dbg) {Debug};
+  \node[st,right=0.4cm of dbg] (tst) {Test};
+  \node[st,right=0.4cm of tst] (bld) {Build \&\\Sign};
+  \node[st,right=0.4cm of bld] (pub) {Publish};
+  \node[st,fill=ModGreen!14,draw=ModGreen,right=0.4cm of pub] (mon) {Monitor};
+  \draw[ar] (dev)--(dbg); \draw[ar] (dbg)--(tst); \draw[ar] (tst)--(bld);
+  \draw[ar] (bld)--(pub); \draw[ar] (pub)--(mon);
+  \draw[ar,ModGreen] (mon.south) -- ++(0,-0.7) -| node[pos=0.25,above,lab]{crash reports, reviews, new features} (dev.south);
+\end{tikzpicture}
+\end{center}
+
+\begin{tabularx}{\textwidth}{@{}l Y l@{}}
+\toprule
+\hdr \hc{Part} & \hc{What you will learn} & \hc{Section} \\
+\midrule
+Debugging & Logcat, breakpoints, reading crashes, Layout Inspector, Profiler, StrictMode, \code{adb} & \ref{sec:debug} \\
+\rowcolor{RowAlt}
+Testing & Unit tests, mocking, instrumented tests, Espresso, testing a Room database & \ref{sec:test} \\
+Release build & Build types, R8 shrinking, version numbers, release checklist & \ref{sec:release} \\
+\rowcolor{RowAlt}
+Signing & Keystores, upload key, Android App Bundle, Play App Signing & \ref{sec:sign} \\
+Publishing & Play Console, store listing, policy forms, test tracks, staged rollout & \ref{sec:play} \\
+\rowcolor{RowAlt}
+Project (Lab 10) & Room + sensor + location mini project, report and viva & \ref{sec:project} \\
+\bottomrule
+\end{tabularx}
+
+\begin{notebox}[Why this module is all new]
+The old study PDF numbered ``Module 5'' repeated device integration (multimedia, camera, sensors, location).
+That content is now Module~4. The official syllabus for Module~5 is deployment, debugging and project work,
+so this module has been written from scratch.
+\end{notebox}
+
+\begin{warnbox}[Rules that change every year]
+Google Play requirements, target API levels and library versions change often. Facts in this module about
+Google Play and developer verification were checked in December 2026. Always confirm the current rule
+on \url{https://developer.android.com} and in Play Console before you publish.
+\end{warnbox}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Debugging Android Apps}\label{sec:debug}
+% ============================================================
+\emph{Debugging} is the disciplined search for the cause of wrong behaviour. The method never changes:
+\textbf{reproduce} the bug, \textbf{observe} what the app really does (logs, debugger), \textbf{form a hypothesis},
+\textbf{fix} it, and \textbf{re-test}. Android Studio gives you a tool for every step.
+
+\subsection{Logcat and the Log class}
+Logcat is the live stream of system and app messages. Your own messages come from \code{android.util.Log}.
+
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\hdr \hc{Method} & \hc{Level} & \hc{Use it for} \\
+\midrule
+\code{Log.v()} & Verbose & Very detailed tracing; normally removed before release \\
+\rowcolor{RowAlt}
+\code{Log.d()} & Debug & Values and flow while developing \\
+\code{Log.i()} & Info & Normal milestones (``user signed in'') \\
+\rowcolor{RowAlt}
+\code{Log.w()} & Warning & Something odd that the app recovered from \\
+\code{Log.e()} & Error & A failure; pass the exception as the third argument \\
+\bottomrule
+\end{tabularx}
+
+\begin{lstlisting}[language=Java,caption={Logging with a TAG constant}]
+public class MainActivity extends AppCompatActivity {
+    private static final String TAG = "GeoNotes";
+
+    private void saveNote(String text) {
+        Log.d(TAG, "saveNote: text length = " + text.length());
+        try {
+            repo.save(text, null);
+        } catch (Exception e) {
+            Log.e(TAG, "saveNote failed", e);     // prints the full stack trace
+        }
+    }
+}
+\end{lstlisting}
+
+In the Logcat window use the search box with simple filters:
+
+\begin{lstlisting}[language={},caption={Logcat filter examples}]
+package:mine                      only messages from your app
+package:mine level:warn           warnings and errors from your app
+tag:GeoNotes                      only one tag
+package:mine message:"saveNote"   text search
+\end{lstlisting}
+
+\begin{warnbox}[Logs are public and slow]
+Any app with the right tools can read logs on a debuggable build, and users can capture them with \code{adb}.
+\textbf{Never log passwords, tokens or personal data.} Remove or disable \code{Log.d} calls in the release
+build (R8 can strip them, see Section~\ref{sec:release}).
+\end{warnbox}
+
+\subsection{The Debugger}
+Press the \emph{Debug} button (bug icon) instead of \emph{Run}. Click in the gutter next to a line to set a
+\textbf{breakpoint}; execution pauses there and you can inspect every variable.
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Feature} & \hc{What it does} \\
+\midrule
+Line breakpoint & Pauses when execution reaches the line \\
+\rowcolor{RowAlt}
+Conditional breakpoint & Right-click the breakpoint and enter a condition such as \code{i == 99}; pauses only when true \\
+Exception breakpoint & Pauses where an exception is thrown (\emph{View Breakpoints}); finds the real source of a crash \\
+\rowcolor{RowAlt}
+Step over / into / out & Run one line; enter the called method; finish the current method \\
+Resume & Continue until the next breakpoint \\
+\rowcolor{RowAlt}
+Variables and Watches & See values; add an expression (for example \code{note.text.length()}) to watch it \\
+Evaluate Expression & Run any expression while paused, without editing the code \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Reading a Crash (Stack Trace)}
+When the app crashes, Logcat shows a \code{FATAL EXCEPTION} with a \textbf{stack trace}: the chain of method
+calls at the moment of failure, newest call first. Read it in two steps: (1) the first line gives the
+\emph{exception type and message}; (2) scan down for the \emph{first line that belongs to your package}.
+
+\begin{lstlisting}[language={},caption={A typical crash in Logcat}]
+FATAL EXCEPTION: main
+Process: com.example.geonotes, PID: 4242
+java.lang.NullPointerException: Attempt to invoke virtual method
+    'android.text.Editable android.widget.EditText.getText()' on a null object reference
+    at com.example.geonotes.MainActivity.onSaveClicked(MainActivity.java:58)
+    at android.view.View.performClick(View.java:7506)
+    at android.view.View$PerformClick.run(View.java:29400)
+    ...
+\end{lstlisting}
+
+Here the message says an \code{EditText} was \code{null}, and the first line in our package points to
+\code{MainActivity.java:58}. Usually \code{findViewById} used a wrong id, or the view was looked up before
+\code{setContentView()}.
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Problem} & \hc{Typical cause and fix} \\
+\midrule
+\code{NullPointerException} & A view, intent extra or object is \code{null}; check the id, the order of calls, and add null checks \\
+\rowcolor{RowAlt}
+\code{ActivityNotFoundException} & Activity not declared in \code{AndroidManifest.xml}, or no app handles the implicit intent \\
+\code{SecurityException} & Missing permission in the manifest, or a dangerous permission not granted at run time \\
+\rowcolor{RowAlt}
+\code{NetworkOnMainThreadException} & Network call on the UI thread; move it to an executor or WorkManager \\
+\code{IllegalStateException} & Often a fragment transaction after \code{onSaveInstanceState}, or a Room query on the main thread \\
+\rowcolor{RowAlt}
+\code{Resources\$NotFoundException} & Passing an \code{int} such as a number to \code{setText()}; use \code{String.valueOf()} \\
+\code{OutOfMemoryError} & Large bitmaps or leaked Activities; downscale images and avoid static references to Contexts \\
+ANR (``App Not Responding'') & Main thread blocked for about 5 seconds during input; move slow work off the UI thread \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Inspection and Profiling Tools}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Tool} & \hc{Use it to} \\
+\midrule
+Layout Inspector & See the live view hierarchy of the running app, check sizes, margins and overlapping views \\
+\rowcolor{RowAlt}
+App Inspection: Database Inspector & Browse and edit your Room/SQLite tables while the app runs \\
+App Inspection: Network Inspector & View each HTTP request and response \\
+\rowcolor{RowAlt}
+App Inspection: Background Task Inspector & Watch WorkManager jobs and their states \\
+Profiler: CPU & Find slow methods and jank (frames that take too long) \\
+\rowcolor{RowAlt}
+Profiler: Memory & See allocations, capture a heap dump, spot memory leaks \\
+Profiler: Energy & Find work that drains the battery (wake locks, location, network) \\
+\rowcolor{RowAlt}
+Lint (\emph{Analyze $\rightarrow$ Inspect Code}) & Static checks for bugs, performance, accessibility and security \\
+\bottomrule
+\end{tabularx}
+
+\begin{lstlisting}[language=Java,caption={StrictMode: catch main-thread mistakes in debug builds}]
+@Override
+public void onCreate() {                       // in your Application class
+    super.onCreate();
+    if (BuildConfig.DEBUG) {
+        StrictMode.setThreadPolicy(new StrictMode.ThreadPolicy.Builder()
+                .detectDiskReads().detectDiskWrites().detectNetwork()
+                .penaltyLog()                  // write violations to Logcat
+                .build());
+        StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder()
+                .detectLeakedClosableObjects().penaltyLog().build());
+    }
+}
+\end{lstlisting}
+
+\begin{notebox}[BuildConfig.DEBUG]
+\code{BuildConfig.DEBUG} is \code{true} in debug builds and \code{false} in release builds. If your project does not
+generate it, enable \code{buildFeatures \{ buildConfig true \}} in \code{build.gradle}.
+\end{notebox}
+
+\subsection{Useful adb Commands}
+\code{adb} (Android Debug Bridge) talks to an emulator or a USB-connected phone. On a real phone enable
+\emph{Developer options} and \emph{USB debugging} first.
+
+\begin{lstlisting}[language=bash,caption={Everyday adb commands}]
+adb devices                                  # list connected devices
+adb install -r app/build/outputs/apk/debug/app-debug.apk   # install or update
+adb logcat -s GeoNotes                       # show only one tag
+adb logcat -d > log.txt                      # save current log to a file
+adb shell am start -n com.example.geonotes/.MainActivity   # launch an activity
+adb shell pm clear com.example.geonotes      # wipe app data (fresh install state)
+adb uninstall com.example.geonotes
+adb shell screencap -p /sdcard/s.png         # screenshot (then adb pull)
+\end{lstlisting}
+
+\begin{examtip}
+Typical exam questions: \emph{What is Logcat? Name the log levels. How do you set a breakpoint? What is an ANR and
+how do you avoid it? How do you read a stack trace?}
+\end{examtip}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Testing Android Apps}\label{sec:test}
+% ============================================================
+Testing proves that the app works \emph{and keeps working} after every change. Automated tests are small programs
+that check your code and report pass or fail in seconds.
+
+\subsection{The Testing Pyramid}
+\begin{center}
+\begin{tikzpicture}[
+  lv/.style={draw,align=center,font=\small,minimum height=0.95cm},
+  side/.style={font=\footnotesize,align=left,text width=4.6cm}]
+  \node[lv,fill=ModGreen!18,draw=ModGreen,minimum width=9.5cm] (u) at (0,0) {\textbf{Local unit tests} (JUnit, Mockito)};
+  \node[lv,fill=ModBlue!14,draw=ModBlue,minimum width=6.6cm]    (i) at (0,1.1) {\textbf{Instrumented tests} (Room, components)};
+  \node[lv,fill=ModOrange!16,draw=ModOrange,minimum width=3.6cm](e) at (0,2.2) {\textbf{UI tests} (Espresso)};
+  \node[side,anchor=west] at (5.0,0)   {Many, run on the JVM, milliseconds};
+  \node[side,anchor=west] at (5.0,1.1) {Some, run on device/emulator};
+  \node[side,anchor=west] at (5.0,2.2) {Few, slowest, most realistic};
+\end{tikzpicture}
+\end{center}
+
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\hdr \hc{Kind} & \hc{Folder} & \hc{Runs on / command} \\
+\midrule
+Local unit test & \code{src/test/java} & Your computer's JVM, no Android needed; \code{./gradlew test} \\
+\rowcolor{RowAlt}
+Instrumented test & \code{src/androidTest/java} & Emulator or phone; \code{./gradlew connectedAndroidTest} \\
+\bottomrule
+\end{tabularx}
+
+\begin{lstlisting}[language={},caption={build.gradle (Module: app): test dependencies}]
+android {
+    defaultConfig {
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+}
+dependencies {
+    // local unit tests (src/test)
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation "org.mockito:mockito-core:$mockito_version"
+
+    // instrumented tests (src/androidTest)
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
+    androidTestImplementation "androidx.room:room-testing:$room_version"
+}
+\end{lstlisting}
+\begin{notebox}
+The version numbers above are examples. Use the ones Android Studio suggests, or check
+\url{https://developer.android.com/jetpack/androidx/versions}.
+\end{notebox}
+
+\subsection{Local Unit Tests with JUnit}
+A unit test calls one method with known input and checks the output with an \emph{assertion}. The easiest code
+to test is \textbf{pure logic with no Android classes}. That is why we keep the shake maths from Module~4 in its
+own small class.
+
+\begin{lstlisting}[language=Java,caption={ShakeMath.java (pure Java, easy to test)}]
+public final class ShakeMath {
+    private static final float G = 9.80665f;       // own constant: no Android class needed
+    private ShakeMath() { }
+
+    public static float magnitudeInG(float x, float y, float z) {
+        return (float) Math.sqrt(x * x + y * y + z * z) / G;
+    }
+    public static boolean isShake(float x, float y, float z, float thresholdG) {
+        return magnitudeInG(x, y, z) > thresholdG;
+    }
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={src/test/java/.../ShakeMathTest.java}]
+import static org.junit.Assert.*;
+import org.junit.Test;
+
+public class ShakeMathTest {
+    @Test
+    public void phoneAtRest_magnitudeIsAboutOneG() {
+        assertEquals(1.0f, ShakeMath.magnitudeInG(0f, 0f, 9.80665f), 0.001f);  // delta = 0.001
+    }
+    @Test
+    public void phoneAtRest_isNotAShake() {
+        assertFalse(ShakeMath.isShake(0f, 0f, 9.8f, 2.7f));
+    }
+    @Test
+    public void strongJolt_isAShake() {
+        assertTrue(ShakeMath.isShake(25f, 10f, 15f, 2.7f));
+    }
+}
+\end{lstlisting}
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{JUnit element} & \hc{Meaning} \\
+\midrule
+\code{@Test} & Marks a test method \\
+\rowcolor{RowAlt}
+\code{@Before} / \code{@After} & Run before / after \emph{each} test (set up and clean up) \\
+\code{assertEquals(expected, actual)} & Fails if the values differ (floats need a delta) \\
+\rowcolor{RowAlt}
+\code{assertTrue} / \code{assertFalse} / \code{assertNull} & Check conditions \\
+\code{@Test(expected = X.class)} & Passes only if the exception \code{X} is thrown \\
+\bottomrule
+\end{tabularx}
+
+\begin{tipbox}[Name tests like sentences]
+\code{methodName\_condition\_expectedResult}, for example \code{phoneAtRest\_isNotAShake}. A failing test then
+explains itself in the report.
+\end{tipbox}
+
+\subsection{Mocking with Mockito}
+A class often depends on something slow or Android-specific (a database, the network). In a unit test you replace
+that dependency with a \textbf{mock}: a fake object you control and can inspect. Our \code{NoteRepository}
+receives its DAO and an \code{Executor} through the constructor (\emph{dependency injection}), so a test can pass
+a mock DAO and an executor that runs immediately.
+
+\begin{lstlisting}[language=Java,caption={NoteRepository.java (used again in the mini project)}]
+public class NoteRepository {
+    private final NoteDao dao;
+    private final Executor io;
+
+    public NoteRepository(NoteDao dao, Executor io) { this.dao = dao; this.io = io; }
+
+    public LiveData<List<Note>> notes() { return dao.observeAll(); }
+
+    public void save(String text, Location loc) {      // loc may be null
+        Note n = new Note();
+        n.text = text;
+        n.createdAt = System.currentTimeMillis();
+        if (loc != null) { n.latitude = loc.getLatitude(); n.longitude = loc.getLongitude(); }
+        io.execute(() -> dao.insert(n));               // Room: never on the main thread
+    }
+    public void delete(Note n) { io.execute(() -> dao.delete(n)); }
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={NoteRepositoryTest.java: a mock DAO}]
+import static org.junit.Assert.*;
+import static org.mockito.Mockito.*;
+import org.junit.Test;
+import org.mockito.ArgumentCaptor;
+
+public class NoteRepositoryTest {
+    @Test
+    public void save_withoutLocation_insertsNoteWithNullCoordinates() {
+        NoteDao dao = mock(NoteDao.class);
+        NoteRepository repo = new NoteRepository(dao, Runnable::run);   // run inline, no thread
+
+        repo.save("Buy milk", null);
+
+        ArgumentCaptor<Note> captor = ArgumentCaptor.forClass(Note.class);
+        verify(dao).insert(captor.capture());          // was insert() called exactly once?
+        assertEquals("Buy milk", captor.getValue().text);
+        assertNull(captor.getValue().latitude);
+    }
+}
+\end{lstlisting}
+
+\subsection{Instrumented Tests: Room Database}
+Anything that needs a real Android \code{Context} (Room, SharedPreferences, resources) is tested on a device.
+Room offers an \textbf{in-memory} database that disappears after the test, so tests never touch real data.
+
+\begin{lstlisting}[language=Java,caption={src/androidTest/java/.../NoteDaoTest.java}]
+@RunWith(AndroidJUnit4.class)
+public class NoteDaoTest {
+    private AppDatabase db;
+    private NoteDao dao;
+
+    @Before
+    public void createDb() {
+        Context ctx = ApplicationProvider.getApplicationContext();
+        db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase.class)
+                 .allowMainThreadQueries()             // fine in tests only
+                 .build();
+        dao = db.noteDao();
+    }
+    @After
+    public void closeDb() { db.close(); }
+
+    @Test
+    public void insert_thenCount_isOne() {
+        Note n = new Note();
+        n.text = "hello";
+        n.createdAt = 1L;
+        dao.insert(n);
+        assertEquals(1, dao.count());
+    }
+}
+\end{lstlisting}
+
+\subsection{UI Tests with Espresso}
+Espresso drives the real UI: find a view, perform an action, check the result. It waits automatically for the
+UI thread to be idle, which avoids most timing problems. Here we test the login screen from Lab~2
+(adjust the ids to your layout).
+
+\begin{lstlisting}[language=Java,caption={LoginActivityTest.java (Espresso)}]
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.action.ViewActions.*;
+import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.matcher.ViewMatchers.*;
+
+@RunWith(AndroidJUnit4.class)
+public class LoginActivityTest {
+    @Rule
+    public ActivityScenarioRule<LoginActivity> rule =
+            new ActivityScenarioRule<>(LoginActivity.class);
+
+    @Test
+    public void emptyPassword_showsError() {
+        onView(withId(R.id.etEmail)).perform(typeText("student@example.com"), closeSoftKeyboard());
+        onView(withId(R.id.btnLogin)).perform(click());
+        onView(withId(R.id.etPassword)).check(matches(hasErrorText("Password is required")));
+    }
+
+    @Test
+    public void validLogin_showsWelcomeText() {
+        onView(withId(R.id.etEmail)).perform(typeText("student@example.com"), closeSoftKeyboard());
+        onView(withId(R.id.etPassword)).perform(typeText("secret123"), closeSoftKeyboard());
+        onView(withId(R.id.btnLogin)).perform(click());
+        onView(withId(R.id.tvWelcome)).check(matches(isDisplayed()));
+    }
+}
+\end{lstlisting}
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Espresso part} & \hc{Role} \\
+\midrule
+\code{onView(matcher)} & Finds one view, for example \code{withId}, \code{withText} \\
+\rowcolor{RowAlt}
+\code{.perform(action)} & \code{click()}, \code{typeText()}, \code{replaceText()}, \code{scrollTo()} \\
+\code{.check(matches(...))} & Assertions: \code{isDisplayed()}, \code{withText()}, \code{isEnabled()} \\
+\rowcolor{RowAlt}
+\code{ActivityScenarioRule} & Launches the Activity before each test and closes it afterwards \\
+\bottomrule
+\end{tabularx}
+
+\begin{warnbox}[Make UI tests reliable]
+Turn off window animations on the test device (\emph{Developer options}: Window, Transition and Animator scale
+$\rightarrow$ off). Do not use \code{Thread.sleep()}; use Espresso's built-in waiting or idling resources.
+Apps built with Jetpack Compose use \code{createComposeRule()} and \code{onNodeWithText()} instead of Espresso
+(supplementary).
+\end{warnbox}
+
+\subsection{Running Tests and Manual Testing}
+\begin{lstlisting}[language=bash,caption={Running tests from the terminal}]
+./gradlew test                      # local unit tests
+./gradlew connectedAndroidTest      # instrumented + Espresso (device or emulator running)
+./gradlew lint                      # static analysis report
+\end{lstlisting}
+
+Automated tests do not replace manual testing. Before a release, test by hand:
+\begin{itemize}
+  \item \textbf{Devices:} one small and one large screen; at least one old API level (your \code{minSdk}) and one new.
+  \item \textbf{Configuration:} rotate the screen, switch dark mode, change font size and language.
+  \item \textbf{Conditions:} no network, airplane mode, low battery, location turned off.
+  \item \textbf{Permissions:} allow, deny, deny twice, ``Only this time'', revoke in Settings and return.
+  \item \textbf{Stress:} \code{adb shell monkey -p com.example.geonotes 500} sends 500 random events to find crashes.
+  \item \textbf{Real users:} give the APK to two classmates and watch where they get stuck.
+\end{itemize}
+
+\begin{tipbox}[Firebase Test Lab and the Play pre-launch report (supplementary)]
+Firebase Test Lab runs your tests on many real devices in the cloud. When you upload a build to a Play Console
+testing track, Google can also run an automatic \emph{pre-launch report} and show crashes and accessibility issues.
+\end{tipbox}
+
+\begin{examtip}
+Likely questions: \emph{Differentiate local unit tests and instrumented tests. What is Espresso? What is a mock and why
+is it used? What does the testing pyramid show? Where do the test classes live in a project?}
+\end{examtip}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Preparing a Release Build}\label{sec:release}
+% ============================================================
+\subsection{Debug versus Release}
+Android Studio normally builds a \textbf{debug} variant: debuggable, signed with an automatic debug key, not optimised.
+Users must receive a \textbf{release} variant: not debuggable, optimised, and signed with \emph{your} key.
+
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+\hdr \hc{Feature} & \hc{Debug build} & \hc{Release build} \\
+\midrule
+Debuggable & Yes & No \\
+\rowcolor{RowAlt}
+Signing & Automatic debug key & Your own release/upload key \\
+Code shrinking (R8) & Off & On \\
+\rowcolor{RowAlt}
+Logging, StrictMode & Enabled & Disabled or removed \\
+Where it goes & Your device or emulator & Google Play or a user's phone \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Configuring build.gradle}
+\begin{lstlisting}[language={},caption={build.gradle (Module: app): version and build types}]
+android {
+    namespace 'com.example.geonotes'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.example.geonotes"   // permanent identity on Google Play
+        minSdk 24
+        targetSdk 36                            // must meet the Play requirement (Section 6)
+        versionCode 1                           // integer, must increase with every upload
+        versionName "1.0.0"                     // text shown to users
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"        // debug and release can be installed together
+            versionNameSuffix "-debug"
+        }
+        release {
+            minifyEnabled true                  // R8: shrink, obfuscate, optimise code
+            shrinkResources true                // remove unused resources
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
+                          'proguard-rules.pro'
+            signingConfig signingConfigs.release   // defined in Section 5
+        }
+    }
+}
+\end{lstlisting}
+\begin{notebox}[Kotlin DSL]
+New projects may use \code{build.gradle.kts}. The structure is the same, but properties use \code{=} and boolean
+names start with \code{is}, for example \code{isMinifyEnabled = true}.
+\end{notebox}
+
+\subsection{Version Code and Version Name}
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\hdr \hc{Field} & \hc{Example} & \hc{Rules} \\
+\midrule
+\code{versionCode} & \code{7} & Integer used by Google Play to order versions. Every upload must be \textbf{higher} than the previous one. Users never see it. The maximum is 2,100,000,000 \\
+\rowcolor{RowAlt}
+\code{versionName} & \code{"1.2.0"} & Text shown to users. Common pattern: \emph{MAJOR.MINOR.PATCH}: major = breaking change, minor = new feature, patch = bug fix \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Code Shrinking with R8}
+\textbf{R8} is the tool in the Android Gradle Plugin that (1) \emph{shrinks} unused code, (2) \emph{obfuscates} names
+(\code{NoteRepository} becomes \code{a.b}), and (3) \emph{optimises} bytecode. The result is a smaller, faster app.
+Because R8 renames and removes code it cannot see being used, anything accessed by \textbf{reflection}
+(JSON model classes, serialisation) can break only in release builds.
+
+\begin{lstlisting}[language={},caption={proguard-rules.pro: keep classes that are used by reflection}]
+# Keep data classes that a JSON library fills through reflection
+-keep class com.example.geonotes.model.** { *; }
+
+# Keep readable stack traces
+-keepattributes SourceFile,LineNumberTable
+\end{lstlisting}
+
+\begin{warnbox}[Always test the release build]
+A release build can behave differently from debug because of R8. Install it, and run the main flows before
+you upload. When a release crash shows names like \code{a.b.c}, de-obfuscate it with the \code{mapping.txt} file
+(\code{app/build/outputs/mapping/release/}). Play Console de-obfuscates crash reports automatically when
+you upload an Android App Bundle that includes the mapping file.
+\end{warnbox}
+
+\subsection{Release Checklist}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Check} & \hc{Detail} \\
+\midrule
+\chk Application id & Final and unique; it cannot be changed after publishing \\
+\rowcolor{RowAlt}
+\chk Version & \code{versionCode} increased; \code{versionName} updated \\
+\chk Target API & \code{targetSdk} meets the current Play requirement \\
+\rowcolor{RowAlt}
+\chk Permissions & Only what the app really needs; remove unused ones \\
+\chk Secrets & No API keys, passwords or keystore in the repository \\
+\rowcolor{RowAlt}
+\chk Debug code & No \code{Log.d} of private data, no test URLs, \code{android:debuggable} not set \\
+\chk Icons and name & Launcher icon (adaptive), app name, splash screen \\
+\rowcolor{RowAlt}
+\chk Backup & \code{android:allowBackup} decision made for sensitive data \\
+\chk Release test & Release variant installed and tested on a real device \\
+\bottomrule
+\end{tabularx}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{App Signing and the Android App Bundle}\label{sec:sign}
+% ============================================================
+\subsection{Why Apps Are Signed}
+Every Android app must be digitally signed before it can be installed. The signature proves that updates come
+from the \textbf{same developer} as the original app. If a different key is used, Android refuses the update.
+The key lives in a \textbf{keystore} file (\code{.jks}).
+
+\begin{warnbox}[Protect the keystore]
+Anyone with your keystore and its passwords can publish apps pretending to be you. Never commit it to Git, never
+share it by email, and keep an encrypted backup in at least two places. If you lose an \emph{upload key} you can
+ask Google to reset it; with older self-managed signing, losing the key meant you could never update the app.
+\end{warnbox}
+
+\subsection{Creating a Keystore}
+\begin{lstlisting}[language=bash,caption={Create an upload keystore with keytool}]
+keytool -genkeypair -v -keystore upload-keystore.jks -alias upload \
+        -keyalg RSA -keysize 2048 -validity 10000
+
+# Show the certificate fingerprints (needed for Maps API key restrictions)
+keytool -list -v -keystore upload-keystore.jks -alias upload
+
+# Or let Gradle list the fingerprints of every variant
+./gradlew signingReport
+\end{lstlisting}
+You can also use \emph{Build $\rightarrow$ Generate Signed App Bundle / APK} in Android Studio, which can create
+the keystore for you.
+
+\subsection{Signing Configuration Without Exposing Passwords}
+Keep the passwords in a file that is \textbf{not} committed (add it to \code{.gitignore}) and read it in Gradle.
+
+\begin{lstlisting}[language={},caption={keystore.properties (never commit this file)}]
+storeFile=/home/student/keys/upload-keystore.jks
+storePassword=CHANGE_ME
+keyAlias=upload
+keyPassword=CHANGE_ME
+\end{lstlisting}
+
+\begin{lstlisting}[language={},caption={build.gradle (Module: app): signingConfigs}]
+def keystoreProps = new Properties()
+def keystoreFile = rootProject.file("keystore.properties")
+if (keystoreFile.exists()) keystoreProps.load(new FileInputStream(keystoreFile))
+
+android {
+    signingConfigs {
+        release {
+            if (keystoreFile.exists()) {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+    // buildTypes { release { signingConfig signingConfigs.release } }  (Section 4)
+}
+\end{lstlisting}
+
+\subsection{APK versus Android App Bundle (AAB)}
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+\hdr \hc{} & \hc{APK (\code{.apk})} & \hc{Android App Bundle (\code{.aab})} \\
+\midrule
+What it is & A finished, installable package & A publishing format; Google Play builds the APKs from it \\
+\rowcolor{RowAlt}
+Size for users & Contains code and resources for all devices & Play delivers only what the user's device needs, so downloads are smaller \\
+Installable directly & Yes (adb, file sharing) & No \\
+\rowcolor{RowAlt}
+Use it for & Testing, sharing with friends, other stores & \textbf{Uploading to Google Play (required for new apps)} \\
+Gradle task & \code{assembleRelease} & \code{bundleRelease} \\
+\bottomrule
+\end{tabularx}
+
+\begin{lstlisting}[language=bash,caption={Building release artifacts}]
+./gradlew bundleRelease      # app/build/outputs/bundle/release/app-release.aab
+./gradlew assembleRelease    # app/build/outputs/apk/release/app-release.apk
+\end{lstlisting}
+
+\subsection{Play App Signing}
+With \textbf{Play App Signing} two keys are involved:
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={rectangle,rounded corners=3pt,draw=ModBlue,fill=ModBlue!10,minimum width=3.4cm,minimum height=1cm,font=\small,align=center},
+  key/.style={rectangle,rounded corners=3pt,draw=ModGreen,fill=ModGreen!14,minimum width=3.4cm,minimum height=1cm,font=\small,align=center},
+  ar/.style={-{Stealth},thick,ModBlue}]
+  \node[box] (you) {You sign the\\\textbf{.aab} with the\\\textbf{upload key}};
+  \node[box,right=1.6cm of you] (play) {Google Play\\checks the upload,\\builds APKs};
+  \node[key,right=1.6cm of play] (user) {Play re-signs with\\the \textbf{app signing key}\\and delivers to users};
+  \draw[ar] (you)--(play); \draw[ar] (play)--(user);
+\end{tikzpicture}
+\end{center}
+
+Google stores the app signing key securely. If your upload key is lost or stolen, you can request a new one without
+losing the app. For this reason, Play App Signing is the normal choice for every new app.
+
+\begin{examtip}
+Likely questions: \emph{Why must an app be signed? What is a keystore? Difference between APK and AAB? What is
+Play App Signing? What is \code{versionCode} and why must it increase?}
+\end{examtip}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Publishing on Google Play}\label{sec:play}
+% ============================================================
+\subsection{Before You Start: The Developer Account}
+\begin{itemize}
+  \item Register at Google Play Console with a Google account. There is a \textbf{one-time registration fee of US\$25}.
+  \item Verify your identity (government ID for individuals). Choose \textbf{personal} or \textbf{organization} account.
+  \item An \emph{organization} account needs a D-U-N-S number and takes longer to set up.
+\end{itemize}
+
+\subsection{Requirements to Check Before Uploading}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Requirement} & \hc{Current rule (checked December 2026)} \\
+\midrule
+Target API level & New apps and app updates must target \textbf{Android 16 (API level 36) or higher} from 31~August~2026 (an extension to 1~November~2026 could be requested for existing apps). Existing apps that target below Android 15 (API level 35) are no longer shown to new users on newer Android versions \\
+\rowcolor{RowAlt}
+Upload format & Android App Bundle (\code{.aab}), signed; Play App Signing \\
+Closed test (personal accounts) & Personal accounts created after 13~November~2023 must run a closed test with \textbf{at least 12 testers opted in continuously for 14 days} before applying for production access. Organization accounts are not subject to this rule \\
+\rowcolor{RowAlt}
+Developer verification & Android developer verification links apps to a verified developer identity. Apps from Play developers are mostly registered automatically; check the verification status on the Play Console home page \\
+Store policies & Content rating, Data safety, privacy policy, ads declaration, and permission declarations must be completed \\
+\bottomrule
+\end{tabularx}
+
+\begin{notebox}[Android developer verification (December 2026)]
+On 30~September~2026 registration became required for installs from participating stores in Brazil, Indonesia,
+Singapore and Thailand. Google has announced a global rollout in 2027. Apps can still be installed with \code{adb}
+or an ``advanced flow'' on the device. For \textbf{students and hobbyists} a \emph{limited distribution account} lets
+you share an app with up to 20 devices without a government ID or a fee. This is useful for a class project that you
+give to friends as an APK. The rules are still evolving; read
+\url{https://developer.android.com/developer-verification}.
+\end{notebox}
+
+\subsection{Testing Tracks}
+\begin{center}
+\begin{tikzpicture}[
+  tr/.style={rectangle,rounded corners=3pt,draw=ModBlue,fill=ModBlue!10,minimum width=3.4cm,minimum height=1.25cm,font=\footnotesize,align=center},
+  pr/.style={rectangle,rounded corners=3pt,draw=ModGreen,fill=ModGreen!14,minimum width=3.4cm,minimum height=1.25cm,font=\footnotesize,align=center},
+  ar/.style={-{Stealth},thick,ModBlue}]
+  \node[tr] (a) {\textbf{Internal testing}\\up to 100 testers\\available within minutes};
+  \node[tr,right=0.5cm of a] (b) {\textbf{Closed testing}\\invited testers\\(12 for 14 days)};
+  \node[tr,right=0.5cm of b] (c) {\textbf{Open testing}\\anyone can join\\from the store};
+  \node[pr,right=0.5cm of c] (d) {\textbf{Production}\\all users\\staged rollout};
+  \draw[ar] (a)--(b); \draw[ar] (b)--(c); \draw[ar] (c)--(d);
+\end{tikzpicture}
+\end{center}
+Move the same build up through the tracks as confidence grows. Open testing is optional; many apps go from closed
+testing directly to production.
+
+\subsection{The Publishing Steps}
+\begin{enumerate}
+  \item \textbf{Create the app} in Play Console: name, default language, app or game, free or paid. Free apps cannot later be made paid.
+  \item \textbf{Complete the setup tasks:} privacy policy URL, app access (login details for reviewers), ads declaration, content rating questionnaire, target audience, \textbf{Data safety} form, and sensitive permission declarations.
+  \item \textbf{Prepare the store listing:} title, short and full description, app icon, feature graphic and screenshots (see below).
+  \item \textbf{Upload the signed \code{.aab}} to a testing track. Add release notes. Fix any errors or warnings shown.
+  \item \textbf{Test} on internal or closed tracks; collect feedback and fix bugs (new releases need a higher \code{versionCode}).
+  \item \textbf{Apply for production access} (if your account requires the closed test), then create a \textbf{production release}.
+  \item \textbf{Roll out.} Choose a \emph{staged rollout} (for example 10\%, then 50\%, then 100\%) so that a bad bug reaches few users.
+  \item \textbf{Wait for review.} Google reviews the app; the first review can take several days. Respond to any policy message.
+\end{enumerate}
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Store listing item} & \hc{Typical requirement (confirm in Play Console)} \\
+\midrule
+App name & Up to 30 characters \\
+\rowcolor{RowAlt}
+Short description & Up to 80 characters; shown in search results \\
+Full description & Up to 4000 characters; explain features honestly \\
+\rowcolor{RowAlt}
+App icon & 512 $\times$ 512 px PNG \\
+Feature graphic & 1024 $\times$ 500 px image \\
+\rowcolor{RowAlt}
+Screenshots & Phone screenshots (at least two); tablet screenshots are recommended \\
+\bottomrule
+\end{tabularx}
+
+\begin{warnbox}[Common reasons for rejection]
+(1)~Missing or wrong \textbf{privacy policy} when the app uses location, camera or other sensitive data;
+(2)~permissions that the app does not need or explain; (3)~inaccurate Data safety answers;
+(4)~crashes on start-up; (5)~misleading title, description or screenshots; (6)~copyrighted content
+(music, logos) used without permission.
+\end{warnbox}
+
+\subsection{After Launch}
+\begin{itemize}
+  \item \textbf{Android vitals} in Play Console show crash rate, ANR rate and battery use; high rates reduce visibility.
+  \item \textbf{Crash reports} are grouped by stack trace and de-obfuscated when the mapping file is present.
+  \item \textbf{Ratings and reviews:} reply politely; many bugs are first reported here.
+  \item \textbf{Updates:} increase \code{versionCode}, fix bugs, add features, use a staged rollout again.
+  \item \textbf{Maintain:} raise \code{targetSdk} every year to stay compliant with the Play requirement.
+\end{itemize}
+
+\subsection{Distributing Without Google Play (supplementary)}
+For a class project you may simply share the signed \code{.apk}: the receiver enables installation from that source
+and installs it. Other options are alternative app stores and Play's \emph{Internal App Sharing}. These routes have no
+automatic updates and, as described above, may be affected by developer verification.
+
+\begin{examtip}
+Likely questions: \emph{List the steps to publish an app on Google Play. What is a staged rollout? What are the testing
+tracks? What is the Data safety section? Why is a privacy policy needed? What is the target API level requirement?}
+\end{examtip}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Final Mini Project (Lab 10): GeoNotes}\label{sec:project}
+% ============================================================
+The syllabus asks for a final mini project that combines \textbf{persistent storage} with \textbf{sensor or location
+integration}. This section gives a complete, small reference project. You may build GeoNotes exactly, or choose your
+own idea of similar size (see the idea list at the end).
+
+\subsection{The Idea}
+\textbf{GeoNotes} stores short text notes together with the place where they were written. The user types a note
+and taps \emph{Save}, or simply \textbf{shakes the phone} to save a ``Quick note'' with the current location.
+Notes appear in a list and survive app restarts.
+
+\begin{tabularx}{\textwidth}{@{}l Y l@{}}
+\toprule
+\hdr \hc{Requirement} & \hc{Feature} & \hc{From module} \\
+\midrule
+R1 & Add a note with text and time stamp; saved in a \textbf{Room} database & 3 \\
+\rowcolor{RowAlt}
+R2 & Show notes newest first in a \code{RecyclerView}; delete a note & 2, 3 \\
+R3 & \textbf{Shake} the phone to save a quick note (accelerometer) & 4 \\
+\rowcolor{RowAlt}
+R4 & Attach latitude and longitude using \code{FusedLocationProviderClient} & 4 \\
+R5 & Ask for location permission at run time; the app still works if denied & 4 \\
+\rowcolor{RowAlt}
+R6 & Unit tests, one DAO test, one Espresso test; signed release build & 5 \\
+Bonus & Show a note on Google Maps; store the shake sensitivity in \code{SharedPreferences}; share a note with an Intent & 2--4 \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Architecture}
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={rectangle,rounded corners=3pt,draw=ModBlue,fill=ModBlue!10,minimum width=3.3cm,minimum height=0.9cm,font=\footnotesize,align=center},
+  hw/.style={rectangle,rounded corners=3pt,draw=ModOrange,fill=ModOrange!14,minimum width=3.3cm,minimum height=0.9cm,font=\footnotesize,align=center},
+  db/.style={rectangle,rounded corners=3pt,draw=ModGreen,fill=ModGreen!14,minimum width=3.3cm,minimum height=0.9cm,font=\footnotesize,align=center},
+  ar/.style={-{Stealth},thick,ModBlue}]
+  \node[box] (ui) {\textbf{MainActivity}\\RecyclerView + EditText};
+  \node[box,below=1cm of ui] (repo) {\textbf{NoteRepository}\\(runs DB work on an executor)};
+  \node[db,below=1cm of repo] (dao) {\textbf{Room}: Note, NoteDao,\\AppDatabase};
+  \node[hw,left=1.6cm of ui] (shake) {\textbf{ShakeDetector}\\(accelerometer)};
+  \node[hw,right=1.6cm of ui] (loc) {\textbf{Fused location}\\(last/current fix)};
+  \draw[ar] (ui)--(repo); \draw[ar] (repo)--(dao);
+  \draw[ar] (shake)--node[above,font=\scriptsize]{onShake}(ui);
+  \draw[ar] (loc)--node[above,font=\scriptsize]{Location}(ui);
+  \draw[ar,dashed] (dao.east) -- ++(1.2,0) |- node[pos=0.2,right,font=\scriptsize]{LiveData} (ui.east);
+\end{tikzpicture}
+\end{center}
+The UI never touches the database directly. The repository hides the storage and keeps threading in one place,
+which is exactly what made it easy to unit test in Section~\ref{sec:test}.
+
+\subsection{Step 1: Project Setup and Dependencies}
+\begin{lstlisting}[language={},caption={build.gradle (Module: app): additions}]
+dependencies {
+    implementation "androidx.room:room-runtime:$room_version"
+    annotationProcessor "androidx.room:room-compiler:$room_version"   // Java projects
+    implementation "androidx.lifecycle:lifecycle-livedata:$lifecycle_version"
+    implementation 'com.google.android.gms:play-services-location:21.4.0'
+    implementation 'androidx.recyclerview:recyclerview:1.4.0'
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=XML,caption={AndroidManifest.xml}]
+<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+<application ...>
+    <activity android:name=".MainActivity" android:exported="true">
+        <intent-filter>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+    </activity>
+</application>
+\end{lstlisting}
+
+\subsection{Step 2: The Room Database (Module 3)}
+\begin{lstlisting}[language=Java,caption={Note.java}]
+@Entity(tableName = "notes")
+public class Note {
+    @PrimaryKey(autoGenerate = true) public long id;
+    public String text;
+    public long createdAt;          // System.currentTimeMillis()
+    public Double latitude;         // null when the location is unknown
+    public Double longitude;
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={NoteDao.java}]
+@Dao
+public interface NoteDao {
+    @Insert long insert(Note note);
+    @Delete void delete(Note note);
+
+    @Query("SELECT * FROM notes ORDER BY createdAt DESC")
+    LiveData<List<Note>> observeAll();            // UI updates itself when data changes
+
+    @Query("SELECT COUNT(*) FROM notes")
+    int count();                                  // used by tests
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={AppDatabase.java}]
+@Database(entities = {Note.class}, version = 1, exportSchema = false)
+public abstract class AppDatabase extends RoomDatabase {
+    public abstract NoteDao noteDao();
+
+    public static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private static volatile AppDatabase instance;
+
+    public static AppDatabase get(Context ctx) {
+        if (instance == null) {
+            synchronized (AppDatabase.class) {
+                if (instance == null) {
+                    instance = Room.databaseBuilder(ctx.getApplicationContext(),
+                            AppDatabase.class, "geonotes.db").build();
+                }
+            }
+        }
+        return instance;
+    }
+}
+\end{lstlisting}
+The repository from Section~\ref{sec:test} (\code{NoteRepository}) completes the data layer.
+
+\subsection{Step 3: Shake Detection (Module 4)}
+The maths is in \code{ShakeMath} (Section~\ref{sec:test}). The listener adds the minimum time between shakes.
+
+\begin{lstlisting}[language=Java,caption={ShakeDetector.java}]
+public class ShakeDetector implements SensorEventListener {
+    public interface OnShake { void onShake(); }
+
+    private static final long MIN_GAP_MS = 1000;
+    private final OnShake callback;
+    private float thresholdG = 2.7f;
+    private long lastShake;
+
+    public ShakeDetector(OnShake callback) { this.callback = callback; }
+    public void setThresholdG(float g) { thresholdG = g; }
+
+    @Override
+    public void onSensorChanged(SensorEvent e) {
+        if (ShakeMath.isShake(e.values[0], e.values[1], e.values[2], thresholdG)) {
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastShake > MIN_GAP_MS) {
+                lastShake = now;
+                callback.onShake();
+            }
+        }
+    }
+    @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }
+}
+\end{lstlisting}
+
+\subsection{Step 4: Layout}
+\begin{lstlisting}[language=XML,caption={res/layout/activity\_main.xml}]
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="16dp">
+
+    <EditText android:id="@+id/etNote"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:hint="Write a note (or shake the phone)" android:inputType="textMultiLine" />
+
+    <Button android:id="@+id/btnSave"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Save note" />
+
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvNotes"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="12dp" />
+</LinearLayout>
+\end{lstlisting}
+
+\subsection{Step 5: MainActivity (everything connected)}
+\code{NoteAdapter} is a \code{ListAdapter<Note, ...>} with a \code{DiffUtil.ItemCallback}, built as in Module~2. Each row
+shows the text, the date and, if present, the coordinates; a long press calls the delete callback.
+
+\begin{lstlisting}[language=Java,caption={MainActivity.java (key parts)}]
+public class MainActivity extends AppCompatActivity {
+    private NoteRepository repo;
+    private FusedLocationProviderClient fused;
+    private SensorManager sensorManager;
+    private ShakeDetector shake;
+    private EditText etNote;
+
+    private final ActivityResultLauncher<String[]> permissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),
+                grants -> {
+                    if (!hasLocationPermission())
+                        Toast.makeText(this, "Notes will be saved without a location",
+                                Toast.LENGTH_LONG).show();
+                });
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        repo = new NoteRepository(AppDatabase.get(this).noteDao(), AppDatabase.IO);
+        fused = LocationServices.getFusedLocationProviderClient(this);
+        sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
+        shake = new ShakeDetector(() -> saveNote("Quick note (shake)"));
+        etNote = findViewById(R.id.etNote);
+
+        NoteAdapter adapter = new NoteAdapter(note -> repo.delete(note));
+        RecyclerView rv = findViewById(R.id.rvNotes);
+        rv.setLayoutManager(new LinearLayoutManager(this));
+        rv.setAdapter(adapter);
+        repo.notes().observe(this, adapter::submitList);        // list updates automatically
+
+        findViewById(R.id.btnSave).setOnClickListener(v -> {
+            String text = etNote.getText().toString().trim();
+            if (text.isEmpty()) { etNote.setError("Write something first"); return; }
+            saveNote(text);
+            etNote.setText("");
+        });
+
+        if (!hasLocationPermission()) {
+            permissionLauncher.launch(new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION});
+        }
+    }
+
+    @SuppressLint("MissingPermission")             // checked in hasLocationPermission()
+    private void saveNote(String text) {
+        if (!hasLocationPermission()) { repo.save(text, null); return; }
+        fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
+             .addOnSuccessListener(loc -> repo.save(text, loc))     // loc may be null
+             .addOnFailureListener(e -> repo.save(text, null));
+        Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
+    }
+
+    private boolean hasLocationPermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED
+            || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override protected void onResume() {          // sensors only while visible
+        super.onResume();
+        Sensor accel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (accel != null)
+            sensorManager.registerListener(shake, accel, SensorManager.SENSOR_DELAY_UI);
+    }
+    @Override protected void onPause() {
+        super.onPause();
+        sensorManager.unregisterListener(shake);
+    }
+}
+\end{lstlisting}
+
+\begin{tipbox}[Checklist: what the example already does right]
+Room work runs on an executor, never on the main thread. The sensor listener is registered in \code{onResume} and
+removed in \code{onPause}. The location permission is optional (the app degrades gracefully). The list is driven by
+\code{LiveData}, so no manual refresh is needed. The accelerometer might be missing, and the code checks for \code{null}.
+\end{tipbox}
+
+\subsection{Step 6: Test, Debug and Release}
+\begin{enumerate}
+  \item Run the unit tests (\code{ShakeMathTest}, \code{NoteRepositoryTest}), the DAO test and one Espresso test (Section~\ref{sec:test}).
+  \item Run the app on an emulator; use \emph{Extended controls $\rightarrow$ Virtual sensors} to simulate a shake and \emph{Location} to set a position.
+  \item Open the \textbf{Database Inspector} and confirm the rows (including \code{NULL} coordinates when permission is denied).
+  \item Check Logcat for warnings and StrictMode messages; open the Profiler once and check for a steady memory graph.
+  \item Create a keystore, build \code{bundleRelease}, and install a signed release APK on a real device and repeat the main flows.
+\end{enumerate}
+
+\subsection{Project Deliverables and Marking Guide}
+\begin{tabularx}{\textwidth}{@{}l Y l@{}}
+\toprule
+\hdr \hc{Deliverable} & \hc{What to include} & \hc{Weight} \\
+\midrule
+Working app & All requirements R1--R5 run without crashing; sensible UI & 40\% \\
+\rowcolor{RowAlt}
+Code quality & Clear names, comments where needed, no work on the main thread, resources released & 15\% \\
+Testing & At least 3 unit tests, 1 DAO test, 1 UI test; short test report & 15\% \\
+\rowcolor{RowAlt}
+Release readiness & Signed release build, version set, permissions justified, no secrets in the repo & 10\% \\
+Report (4--6 pages) & Problem, design/architecture diagram, screenshots, testing and debugging notes, limitations & 10\% \\
+\rowcolor{RowAlt}
+Demo and viva & 5-minute demo; answer questions on your code & 10\% \\
+\bottomrule
+\end{tabularx}
+The weights above are a suggested guide; follow your instructor's marking scheme if it differs.
+
+\subsection{Other Project Ideas of Similar Size}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Idea} & \hc{Storage + sensor/location combination} \\
+\midrule
+Walk logger & Room stores each walk; step counter (\code{TYPE\_STEP\_COUNTER}) counts steps; location draws the route \\
+\rowcolor{RowAlt}
+Expense tracker with receipts & SQLite/Room for expenses; camera (Module~4) attaches a receipt photo \\
+Place bookmarks & Long-press a map to save a place in Room; list and reopen them on the map \\
+\rowcolor{RowAlt}
+Light-aware reader & Notes and reading position in Room; light sensor switches dark and light theme \\
+Medicine reminder & Room for schedule; WorkManager for reminders; notification permission handling \\
+\bottomrule
+\end{tabularx}
+
+\begin{notebox}[Writing the report]
+Use this outline: \textbf{1.}~Problem and goal. \textbf{2.}~Features and requirements. \textbf{3.}~Design (screens, data model,
+architecture diagram). \textbf{4.}~Implementation highlights (two short code extracts). \textbf{5.}~Testing and debugging
+(one real bug you found and how you fixed it). \textbf{6.}~Release steps. \textbf{7.}~Limitations and future work.
+\end{notebox}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Key Concepts Summary}
+% ============================================================
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\hdr \hc{Topic} & \hc{Key term / tool} & \hc{Remember} \\
+\midrule
+Logging & \code{Log.d/i/w/e}, Logcat & Use a TAG; never log private data \\
+\rowcolor{RowAlt}
+Debugger & Breakpoint, step, watch & Conditional and exception breakpoints save time \\
+Crash analysis & Stack trace & Read the message, then the first line in your package \\
+\rowcolor{RowAlt}
+ANR & Main thread blocked & About 5 s on input; move slow work off the UI thread \\
+Profiling & Android Studio Profiler & CPU, memory, energy; Layout and Database Inspectors \\
+\rowcolor{RowAlt}
+Unit test & JUnit, \code{src/test} & Fast, on the JVM; test pure logic \\
+Mocking & Mockito & Replace a dependency with a fake and \code{verify} calls \\
+\rowcolor{RowAlt}
+Instrumented test & \code{src/androidTest} & Needs a device; in-memory Room database \\
+UI test & Espresso & \code{onView} $\rightarrow$ \code{perform} $\rightarrow$ \code{check} \\
+\rowcolor{RowAlt}
+Build types & debug / release & Release: R8 on, not debuggable, signed with your key \\
+R8 & Shrink, obfuscate, optimise & Add keep rules for reflection; keep \code{mapping.txt} \\
+\rowcolor{RowAlt}
+Versioning & \code{versionCode}, \code{versionName} & Code is an integer that must increase on every upload \\
+Signing & Keystore, upload key & Back it up; never commit it \\
+\rowcolor{RowAlt}
+Package format & APK versus AAB & Google Play requires AAB for new apps \\
+Play App Signing & Upload key + app signing key & Google signs for users; upload key can be reset \\
+\rowcolor{RowAlt}
+Publishing & Play Console, tracks & Internal $\rightarrow$ closed $\rightarrow$ open $\rightarrow$ production; staged rollout \\
+Policies & Privacy policy, Data safety & Required for apps that use sensitive permissions \\
+\rowcolor{RowAlt}
+Play rules (2026) & Target API 36; 12 testers for 14 days & The 12-tester rule applies to personal accounts created after 13~Nov~2023 \\
+\bottomrule
+\end{tabularx}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Development Best Practices}
+% ============================================================
+\begin{enumerate}
+  \item Reproduce a bug before you fix it, and add a test so it cannot return.
+  \item Keep logic out of Activities: put it in plain Java classes (a repository, a helper) that are easy to unit test.
+  \item Never block the main thread; use \code{StrictMode} in debug builds to catch mistakes early.
+  \item Test the \textbf{release} variant, not only debug, because R8 and signing can change behaviour.
+  \item Never commit keystores, passwords or API keys; use \code{keystore.properties} and \code{local.properties}.
+  \item Ask only for the permissions you need, explain why, and keep the app usable when the user refuses.
+  \item Use version control (Git) with small, meaningful commits; tag every release (\code{v1.0.0}).
+  \item Support accessibility: content descriptions, enough colour contrast, scalable text, touch targets of at least 48\,dp.
+  \item Handle rotation, dark mode and process death; test with the ``Don't keep activities'' developer option.
+  \item Write honest store descriptions, an accurate Data safety form and a clear privacy policy.
+  \item Monitor Android vitals after launch, and raise \code{targetSdk} every year.
+\end{enumerate}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Common Interview and Exam Questions}
+% ============================================================
+\begin{enumerate}
+  \item What is Logcat? Name the log levels in order of severity.
+  \item How do you debug an Android app with breakpoints? What are conditional and exception breakpoints?
+  \item How do you read a stack trace and find the cause of a crash?
+  \item What is an ANR? What causes it and how do you prevent it?
+  \item Name three Android Studio tools for finding performance problems.
+  \item What is the difference between a local unit test and an instrumented test?
+  \item What is Mockito used for? What is dependency injection and how does it help testing?
+  \item What is Espresso? Write the three parts of an Espresso test.
+  \item Compare a debug build and a release build.
+  \item What is R8? Why can a release build crash when a debug build does not?
+  \item Explain \code{versionCode} and \code{versionName}.
+  \item Why must an app be signed? What is a keystore and how do you protect it?
+  \item Difference between APK and AAB. What is Play App Signing?
+  \item List the steps to publish an app on Google Play.
+  \item What are the Google Play testing tracks? What is a staged rollout?
+  \item What are the rules for new personal developer accounts before production access?
+  \item Describe your mini project: its architecture, the Android features it uses, and one bug you fixed.
+\end{enumerate}
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Question} & \hc{Key points} \\
+\midrule
+Log levels & Verbose, Debug, Info, Warning, Error (and Assert) \\
+\rowcolor{RowAlt}
+Stack trace & Exception type and message first; find first line in your package; fix the null or wrong call \\
+ANR & Main thread blocked ($\approx$5 s); use executors, coroutines or WorkManager \\
+\rowcolor{RowAlt}
+Unit vs instrumented & Unit: JVM, fast, \code{src/test}; instrumented: device, \code{src/androidTest} \\
+Mock & Fake dependency to isolate the class under test; verify interactions \\
+\rowcolor{RowAlt}
+Debug vs release & Debuggable and debug-signed versus optimised and release-signed \\
+R8 & Shrinks, obfuscates, optimises; needs keep rules for reflection; mapping file for crash decoding \\
+\rowcolor{RowAlt}
+Signing & Proves authorship, allows updates; keystore must be secret and backed up \\
+APK vs AAB & APK installable; AAB for Play, smaller device-specific downloads \\
+\rowcolor{RowAlt}
+Publishing steps & Account, app setup, policy forms, listing, upload AAB, test tracks, production, staged rollout, review \\
+\bottomrule
+\end{tabularx}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Practice Exercises (Lab 10 and related)}
+% ============================================================
+\subsection*{Exercise 1: Debugging}
+\begin{itemize}
+  \item Add three deliberate bugs to a copy of your app (null view, wrong permission, slow code on the main thread). Find each using Logcat, the debugger and StrictMode.
+  \item Use a conditional breakpoint to stop in a loop only when the index equals 50.
+  \item Open the Layout Inspector and find which view is hiding another.
+\end{itemize}
+
+\subsection*{Exercise 2: Unit tests}
+\begin{itemize}
+  \item Write a \code{PasswordValidator} with rules (minimum length, one digit) and five JUnit tests, including one boundary case.
+  \item Test a class that depends on an interface by creating a Mockito mock.
+  \item Run \code{./gradlew test} and open the HTML report in \code{app/build/reports/tests}.
+\end{itemize}
+
+\subsection*{Exercise 3: Instrumented and UI tests}
+\begin{itemize}
+  \item Write a Room DAO test with an in-memory database: insert, query, delete.
+  \item Write an Espresso test for the login screen of Lab 2 with both a valid and an invalid input.
+  \item Run the tests on an emulator with animations disabled.
+\end{itemize}
+
+\subsection*{Exercise 4: Release build}
+\begin{itemize}
+  \item Create a keystore with \code{keytool} and configure \code{signingConfigs} using \code{keystore.properties}.
+  \item Enable R8, build a release APK, and install it next to the debug build using \code{applicationIdSuffix}.
+  \item Break a JSON model with R8, observe the crash, and fix it with a keep rule.
+\end{itemize}
+
+\subsection*{Exercise 5: Publishing rehearsal}
+\begin{itemize}
+  \item Produce a signed \code{.aab} and inspect it with \emph{Build $\rightarrow$ Analyze APK} or bundletool.
+  \item Prepare a store listing on paper: name, short description, full description, icon and two screenshots.
+  \item Write a one-page privacy policy that states which data the app collects (for GeoNotes: notes and optional location, stored only on the device).
+\end{itemize}
+
+\subsection*{Exercise 6: Final mini project (Syllabus Lab 10)}
+\begin{itemize}
+  \item Build GeoNotes, or your own project that combines persistent storage with a sensor or location feature.
+  \item Complete the checklist in Section~\ref{sec:release}, create the signed release build, and prepare the report and a 5-minute demo.
+  \item Extend: add a settings screen with a sensitivity slider saved in \code{SharedPreferences}, or show each note's location on Google Maps.
+\end{itemize}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Additional Resources}
+% ============================================================
+\begin{itemize}\raggedright
+  \item Debug your app: \url{https://developer.android.com/studio/debug}
+  \item Logcat: \url{https://developer.android.com/studio/debug/logcat}
+  \item Profiler: \url{https://developer.android.com/studio/profile}
+  \item Testing fundamentals: \url{https://developer.android.com/training/testing/fundamentals}
+  \item Espresso: \url{https://developer.android.com/training/testing/espresso}
+  \item Build variants and shrinking: \url{https://developer.android.com/build/shrink-code}
+  \item Sign your app: \url{https://developer.android.com/studio/publish/app-signing}
+  \item Publish your app: \url{https://developer.android.com/studio/publish}
+  \item Target API requirements: \url{https://developer.android.com/google/play/requirements/target-sdk}
+  \item Closed testing requirements: \url{https://support.google.com/googleplay/android-developer/answer/14151465}
+  \item Android developer verification: \url{https://developer.android.com/developer-verification}
+\end{itemize}
+
+\end{document}

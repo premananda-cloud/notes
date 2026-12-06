@@ -1,0 +1,1198 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+
+\begin{document}
+
+\moduletitle{2}{User Interface Design\\and Layout Management}{%
+UI Components \textbullet\ Layouts \textbullet\ Event Handling and Listeners \textbullet\
+Toasts, Dialogs and Snackbars \textbullet\ RecyclerView and Adapters \textbullet\
+Menus: Options and Context}
+
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+% ============================================================
+\section{UI Fundamentals}
+% ============================================================
+\subsection{The View Hierarchy}
+Android's UI is a tree of \textbf{View} and \textbf{ViewGroup} objects. A \textbf{View} is a leaf node that
+draws itself and handles input (\code{TextView}, \code{Button}). A \textbf{ViewGroup} is an invisible container
+that holds other views and decides where they go (\code{LinearLayout}, \code{ConstraintLayout}).
+
+\begin{center}
+\begin{tikzpicture}[
+  vg/.style={rectangle,rounded corners=3pt,draw=ModBlue,fill=ModBlue!15,minimum width=2.8cm,minimum height=0.75cm,font=\small\ttfamily,align=center},
+  vw/.style={rectangle,rounded corners=3pt,draw=ModGreen,fill=ModGreen!15,minimum width=2.4cm,minimum height=0.75cm,font=\small\ttfamily,align=center},
+  level 1/.style={sibling distance=4.2cm,level distance=1.5cm},
+  level 2/.style={sibling distance=2.6cm,level distance=1.5cm},
+  edge from parent/.style={draw,-{Stealth},thick,gray}]
+  \node[vg] {ConstraintLayout}
+    child { node[vg] {LinearLayout}
+      child { node[vw] {TextView} }
+      child { node[vw] {EditText} } }
+    child { node[vw] {ImageView} }
+    child { node[vw] {Button} };
+\end{tikzpicture}
+\end{center}
+
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+\hdr \hc{Aspect} & \hc{View} & \hc{ViewGroup} \\
+\midrule
+Role & Single UI component & Container for Views and other ViewGroups \\
+\rowcolor{RowAlt}
+Drawing & Draws itself & Positions and measures its children \\
+Examples & \code{TextView}, \code{Button}, \code{ImageView} & \code{LinearLayout}, \code{ConstraintLayout}, \code{FrameLayout} \\
+\rowcolor{RowAlt}
+Base class & \code{android.view.View} & \code{android.view.ViewGroup} (itself a View) \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Units: dp, sp and px}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Unit} & \hc{Use} \\
+\midrule
+\code{dp} (density-independent pixel) & Sizes, margins, padding. Looks the same physical size on every screen density. \\
+\rowcolor{RowAlt}
+\code{sp} (scale-independent pixel) & \textbf{Text size only}. Also scales with the user's font-size setting. \\
+\code{px} & Raw pixels. Avoid: the size changes with screen density. \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Common View Attributes}
+\begin{lstlisting}[language=XML,caption={Frequently used attributes}]
+android:id="@+id/btnLogin"               <!-- unique ID, used in findViewById -->
+android:layout_width="match_parent"      <!-- fill the parent -->
+android:layout_height="wrap_content"     <!-- just big enough for content -->
+android:layout_margin="16dp"             <!-- space OUTSIDE the view -->
+android:padding="16dp"                   <!-- space INSIDE the view -->
+android:visibility="visible"             <!-- visible | invisible | gone -->
+android:gravity="center"                 <!-- alignment of the content inside -->
+android:layout_gravity="center"          <!-- alignment of the view in its parent -->
+android:contentDescription="@string/logo"<!-- accessibility label for images -->
+\end{lstlisting}
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Attribute value} & \hc{Meaning} \\
+\midrule
+\code{match\_parent} & Fill all available space in the parent \\
+\rowcolor{RowAlt}
+\code{wrap\_content} & Only as large as the content needs \\
+\code{0dp} & In ConstraintLayout: ``match constraints''; in LinearLayout: size decided by \code{layout\_weight} \\
+\rowcolor{RowAlt}
+\code{visible} & Shown normally \\
+\code{invisible} & Hidden, but still takes up its space \\
+\rowcolor{RowAlt}
+\code{gone} & Hidden and takes no space \\
+\bottomrule
+\end{tabularx}
+
+\begin{tipbox}[Use string resources]
+Put text in \code{res/values/strings.xml} and refer to it with \code{@string/name} instead of hard-coding it.
+Lint warns about hard-coded strings, and string resources make translations (for example \code{values-hi/}) possible.
+\end{tipbox}
+
+% ============================================================
+\section{UI Components (Widgets)}
+% ============================================================
+\subsection{TextView}
+\code{TextView} displays text. It is the most basic widget; \code{EditText} and \code{Button} both extend it.
+
+\begin{tabularx}{\textwidth}{@{}l Y l@{}}
+\toprule
+\hdr \hc{Attribute} & \hc{Description} & \hc{Example} \\
+\midrule
+\code{android:text} & Text to display & \code{@string/hello} \\
+\rowcolor{RowAlt}
+\code{android:textSize} & Font size (use sp) & \code{24sp} \\
+\code{android:textColor} & Text colour & \code{\#FF0000} \\
+\rowcolor{RowAlt}
+\code{android:textStyle} & normal, bold, italic & \code{bold|italic} \\
+\code{android:fontFamily} & Typeface & \code{sans-serif} \\
+\rowcolor{RowAlt}
+\code{android:gravity} & Alignment of the text & \code{center} \\
+\code{android:maxLines} & Maximum lines shown & \code{2} \\
+\rowcolor{RowAlt}
+\code{android:ellipsize} & Truncation style & \code{end} \\
+\code{android:autoLink} & Make URLs/e-mails clickable & \code{web|email} \\
+\bottomrule
+\end{tabularx}
+
+\begin{lstlisting}[language=Java,caption={TextView in code}]
+TextView tv = findViewById(R.id.myTextView);
+tv.setText("New Text");
+tv.setTextColor(Color.RED);
+tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);   // size in sp
+tv.setTypeface(Typeface.DEFAULT_BOLD);
+tv.setVisibility(View.VISIBLE);                   // VISIBLE / INVISIBLE / GONE
+\end{lstlisting}
+
+\subsection{EditText}
+\code{EditText} is a text-entry field. It extends \code{TextView} with editing support.
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{\code{android:inputType}} & \hc{Effect} \\
+\midrule
+\code{text} & Plain text \\
+\rowcolor{RowAlt}
+\code{textPersonName} & Person's name \\
+\code{textEmailAddress} & E-mail keyboard (\code{@} shown) \\
+\rowcolor{RowAlt}
+\code{textPassword} & Characters hidden \\
+\code{textMultiLine} & Several lines \\
+\rowcolor{RowAlt}
+\code{number}, \code{numberDecimal} & Digits only / digits with a decimal point \\
+\code{phone} & Phone number keypad \\
+\rowcolor{RowAlt}
+\code{date}, \code{time} & Date or time entry \\
+\bottomrule
+\end{tabularx}
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{\code{android:imeOptions}} & \hc{Keyboard action button} \\
+\midrule
+\code{actionNext} & ``Next'': move focus to the next field \\
+\rowcolor{RowAlt}
+\code{actionDone} & ``Done'': close the keyboard \\
+\code{actionGo}, \code{actionSearch}, \code{actionSend} & Go / Search / Send \\
+\bottomrule
+\end{tabularx}
+
+\begin{lstlisting}[language=Java,caption={Reading, validating and watching an EditText}]
+String text = etUsername.getText().toString().trim();   // read
+etUsername.setText("New value");                         // write
+etUsername.setError("Required");                         // show error icon+message
+etUsername.setError(null);                               // clear error
+etUsername.requestFocus();
+
+// react to every change while the user types
+etUsername.addTextChangedListener(new TextWatcher() {
+    @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) { }
+    @Override public void onTextChanged(CharSequence s, int st, int b, int c) { }
+    @Override public void afterTextChanged(Editable s) {
+        tvCount.setText("Length: " + s.length());
+    }
+});
+\end{lstlisting}
+
+\begin{tipbox}[Material TextInputLayout]
+Wrap the field in a \code{TextInputLayout} / \code{TextInputEditText} (Material Components) to get a floating hint,
+an error line and a password-visibility toggle. See the login lab in Section~\ref{sec:lab}.
+\end{tipbox}
+
+\subsection{Button}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Type} & \hc{Description} \\
+\midrule
+\code{Button} & Standard button \\
+\rowcolor{RowAlt}
+\code{MaterialButton} & Material Design button (\textbf{recommended}; the default in Material themes) \\
+\code{ImageButton} & Button showing an image \\
+\rowcolor{RowAlt}
+\code{ToggleButton} / \code{SwitchMaterial} & On/off control \\
+\code{FloatingActionButton} & Round primary-action button \\
+\bottomrule
+\end{tabularx}
+
+Click handling is covered in Section~\ref{sec:events}.
+
+\subsection{ImageView}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{scaleType} & \hc{Behaviour} \\
+\midrule
+\code{center} & Centre the image, no scaling \\
+\rowcolor{RowAlt}
+\code{centerCrop} & Scale to fill, crop the excess (common for photos and avatars) \\
+\code{centerInside} & Scale down to fit, keep aspect ratio \\
+\rowcolor{RowAlt}
+\code{fitCenter} & Scale to fit, keep aspect ratio (default) \\
+\code{fitXY} & Stretch to fill (distorts) \\
+\bottomrule
+\end{tabularx}
+
+\begin{lstlisting}[language=Java,caption={Setting images}]
+ivProfile.setImageResource(R.drawable.profile_image);   // from res/drawable
+ivProfile.setImageBitmap(bitmap);
+ivProfile.setScaleType(ImageView.ScaleType.CENTER_CROP);
+ivProfile.setAlpha(0.5f);
+
+// Glide (external library) for URLs, with caching
+Glide.with(this).load(imageUrl)
+     .placeholder(R.drawable.placeholder)
+     .circleCrop().into(ivProfile);
+\end{lstlisting}
+
+\begin{notebox}[Accessibility]
+Always set \code{android:contentDescription} on meaningful images (or \code{importantForAccessibility="no"} on
+decorative ones) so screen readers such as TalkBack work.
+\end{notebox}
+
+\subsection{CheckBox}
+A \code{CheckBox} lets the user pick \textbf{any number} of options independently.
+
+\begin{lstlisting}[language=Java,caption={CheckBox}]
+boolean checked = cbAgree.isChecked();
+cbAgree.setChecked(true);
+cbAgree.toggle();
+
+// enable the Submit button only while the box is ticked
+cbAgree.setOnCheckedChangeListener((buttonView, isChecked) ->
+        btnSubmit.setEnabled(isChecked));
+\end{lstlisting}
+
+\subsection{RadioButton and RadioGroup}
+Radio buttons let the user pick \textbf{exactly one} option. They must be placed inside a \code{RadioGroup};
+the group is what enforces the single selection.
+
+\begin{lstlisting}[language=XML,caption={RadioGroup layout}]
+<RadioGroup
+    android:id="@+id/rgGender"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <RadioButton android:id="@+id/rbMale"   android:text="Male"   android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <RadioButton android:id="@+id/rbFemale" android:text="Female" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <RadioButton android:id="@+id/rbOther"  android:text="Other"  android:layout_width="wrap_content" android:layout_height="wrap_content" />
+</RadioGroup>
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={RadioGroup in code}]
+int id = rgGender.getCheckedRadioButtonId();        // -1 if nothing selected
+if (id != -1) {
+    RadioButton rb = findViewById(id);
+    String gender = rb.getText().toString();
+}
+rgGender.check(R.id.rbFemale);                       // select one
+rgGender.clearCheck();
+
+rgGender.setOnCheckedChangeListener((group, checkedId) -> {
+    RadioButton selected = findViewById(checkedId);
+    Toast.makeText(this, selected.getText(), Toast.LENGTH_SHORT).show();
+});
+\end{lstlisting}
+
+\begin{examtip}
+\textbf{CheckBox vs RadioButton:} a CheckBox is independent (multi-select). RadioButtons belong to a
+RadioGroup and only one can be selected at a time.
+\end{examtip}
+
+\subsection{Spinner}
+A \code{Spinner} is a drop-down list for choosing one item (like HTML \code{<select>}). It needs an
+\textbf{Adapter} that supplies the items.
+
+\begin{lstlisting}[language=XML,caption={res/values/arrays.xml}]
+<resources>
+    <string-array name="countries_array">
+        <item>India</item>
+        <item>Nepal</item>
+        <item>Bhutan</item>
+    </string-array>
+</resources>
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={Spinner with an ArrayAdapter}]
+// Option 1: from an array resource
+ArrayAdapter<CharSequence> adapter = ArrayAdapter.createFromResource(
+        this, R.array.countries_array, android.R.layout.simple_spinner_item);
+adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+spinner.setAdapter(adapter);
+
+// Option 2: from a List
+List<String> items = Arrays.asList("Java", "Kotlin", "C++");
+ArrayAdapter<String> adapter2 = new ArrayAdapter<>(this,
+        android.R.layout.simple_spinner_item, items);
+spinner.setAdapter(adapter2);
+
+spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+    @Override
+    public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+        String selected = parent.getItemAtPosition(position).toString();
+    }
+    @Override public void onNothingSelected(AdapterView<?> parent) { }
+});
+\end{lstlisting}
+
+% ============================================================
+\section{Layouts}
+% ============================================================
+A layout (ViewGroup) controls how its children are measured and positioned.
+
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+\hdr \hc{Layout} & \hc{Behaviour} & \hc{Best for} \\
+\midrule
+\code{LinearLayout} & Children in one row or one column & Simple stacks, forms, equal splits \\
+\rowcolor{RowAlt}
+\code{RelativeLayout} & Children positioned relative to the parent or each other (legacy) & Older code; prefer ConstraintLayout \\
+\code{ConstraintLayout} & Children positioned by constraints; flat hierarchy & \textbf{Most screens} (Google's recommended default) \\
+\rowcolor{RowAlt}
+\code{FrameLayout} & Children stacked on top of each other & Fragment container, overlays, a loading spinner over content \\
+\code{TableLayout} / \code{GridLayout} & Rows and columns / grid & Tabular or grid arrangements \\
+\rowcolor{RowAlt}
+\code{CoordinatorLayout} & Coordinates scrolling behaviour between children & Material scrolling effects, Snackbar and FAB \\
+\bottomrule
+\end{tabularx}
+
+\subsection{LinearLayout}
+Arranges children in a single direction set by \code{android:orientation} (\code{vertical} or \code{horizontal}).
+
+\subsubsection{layout\_weight}
+\code{layout\_weight} shares the \emph{remaining} space in proportion. Set the size in the layout direction to
+\code{0dp} so only the weight decides it.
+
+\begin{lstlisting}[language=XML,caption={Equal split and 1:2 split}]
+<!-- two equal buttons -->
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+              android:orientation="horizontal">
+    <Button android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="Left" />
+    <Button android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="Right" />
+</LinearLayout>
+
+<!-- 1/3 and 2/3 : weights 1 and 2 -->
+<Button android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="1/3" />
+<Button android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="2" android:text="2/3" />
+\end{lstlisting}
+
+\subsubsection{gravity vs layout\_gravity}
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+\hdr \hc{Attribute} & \hc{Aligns} & \hc{Example} \\
+\midrule
+\code{android:gravity} & The \textbf{content inside} the view & Text centred inside a TextView \\
+\rowcolor{RowAlt}
+\code{android:layout\_gravity} & The \textbf{view itself} within its parent & Button pushed to the right of its parent \\
+\bottomrule
+\end{tabularx}
+
+\subsection{RelativeLayout}
+Each child is positioned relative to its parent or a sibling (referenced by \code{@id/...}).
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Attribute} & \hc{Meaning} \\
+\midrule
+\code{layout\_alignParentTop / Bottom / Start / End} & Stick to that edge of the parent \\
+\rowcolor{RowAlt}
+\code{layout\_centerHorizontal / Vertical / InParent} & Centre in the parent \\
+\code{layout\_above / layout\_below} & Place above / below a sibling \\
+\rowcolor{RowAlt}
+\code{layout\_toStartOf / layout\_toEndOf} & Place before / after a sibling (use Start/End, not Left/Right, for right-to-left languages) \\
+\code{layout\_alignTop / alignBottom / alignBaseline} & Align edges or text baseline with a sibling \\
+\bottomrule
+\end{tabularx}
+
+\subsection{ConstraintLayout}
+ConstraintLayout positions each view by \textbf{constraints}: connections between its edges and the parent
+or other views. Every view needs at least one horizontal and one vertical constraint. Benefits:
+\begin{itemize}
+  \item \textbf{Flat hierarchy} (no nested layouts), so it is faster to draw;
+  \item flexible positioning, chains, guidelines, barriers and percentage sizes;
+  \item drag-and-drop design in the Android Studio Layout Editor.
+\end{itemize}
+
+\begin{lstlisting}[language=XML,caption={Basic constraints}]
+<!-- centred in the parent: constrain all four sides to "parent" -->
+<TextView
+    android:layout_width="wrap_content" android:layout_height="wrap_content"
+    app:layout_constraintTop_toTopOf="parent"
+    app:layout_constraintBottom_toBottomOf="parent"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintEnd_toEndOf="parent" />
+
+<!-- relative to another view -->
+<TextView android:id="@+id/tvFirst" ...
+    app:layout_constraintTop_toTopOf="parent"
+    app:layout_constraintStart_toStartOf="parent" />
+<TextView android:id="@+id/tvSecond" ...
+    app:layout_constraintStart_toEndOf="@id/tvFirst"
+    app:layout_constraintTop_toTopOf="@id/tvFirst" />
+\end{lstlisting}
+
+\subsubsection{Bias}
+When a view is constrained on both sides it is centred by default. \textbf{Bias} moves it along that axis
+(0 = start, 1 = end):
+\code{app:layout\_constraintHorizontal\_bias="0.3"} puts it 30\% from the start.
+
+\subsubsection{Chains}
+A chain links views in a row or column with two-way constraints; the \textbf{first view} sets the chain style
+through \code{layout\_constraintHorizontal\_chainStyle} (or Vertical).
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Chain style} & \hc{Result} \\
+\midrule
+\code{spread} (default) & Views spread evenly, with space around them \\
+\rowcolor{RowAlt}
+\code{spread\_inside} & First and last touch the parent edges; the rest spread between \\
+\code{packed} & Views packed together in the centre \\
+\rowcolor{RowAlt}
+\code{packed} + bias & Packed group shifted by the bias \\
+\bottomrule
+\end{tabularx}
+
+\subsubsection{Guidelines and Barriers}
+\begin{lstlisting}[language=XML,caption={Guideline and Barrier}]
+<!-- invisible vertical line at 32dp from the start -->
+<androidx.constraintlayout.widget.Guideline
+    android:id="@+id/guideStart"
+    android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:orientation="vertical"
+    app:layout_constraintGuide_begin="32dp" />
+
+<!-- invisible horizontal line at 50% of the height -->
+<androidx.constraintlayout.widget.Guideline
+    android:id="@+id/guideMid"
+    android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    app:layout_constraintGuide_percent="0.5" />
+
+<!-- barrier at the end of the widest label, so inputs line up after it -->
+<androidx.constraintlayout.widget.Barrier
+    android:id="@+id/labelBarrier"
+    android:layout_width="wrap_content" android:layout_height="wrap_content"
+    app:barrierDirection="end"
+    app:constraint_referenced_ids="tvLabel1,tvLabel2" />
+\end{lstlisting}
+
+\begin{tipbox}[Fill the space]
+In ConstraintLayout a view set to \code{0dp} width with constraints on both sides stretches between them
+(\textbf{match constraints}). Do not use \code{match\_parent} on children of a ConstraintLayout.
+\end{tipbox}
+
+\subsection{FrameLayout}
+Stacks children on top of each other (later children are drawn above). It is the usual fragment container and
+is handy for overlays.
+
+\begin{lstlisting}[language=XML,caption={Overlaying a progress bar}]
+<FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
+    <!-- content -->
+    <TextView android:layout_width="match_parent" android:layout_height="match_parent"
+              android:text="Content" />
+    <!-- spinner drawn on top, shown only while loading -->
+    <ProgressBar android:layout_width="wrap_content" android:layout_height="wrap_content"
+                 android:layout_gravity="center" android:visibility="gone" />
+</FrameLayout>
+\end{lstlisting}
+
+\subsection{Choosing and Optimising Layouts}
+\begin{itemize}
+  \item Default to \textbf{ConstraintLayout} for complex screens; use \textbf{LinearLayout} for simple stacks and weights.
+  \item Avoid deeply nested layouts: every level adds measuring and drawing cost.
+  \item \code{<include>} reuses a layout in several screens; \code{<merge>} removes a redundant root view.
+  \item \code{ViewStub} inflates a rarely-needed view lazily.
+  \item Provide alternative layouts with resource qualifiers: \code{layout-land/}, \code{layout-sw600dp/} (tablets).
+\end{itemize}
+
+% ============================================================
+\section{Event Handling and Listeners}\label{sec:events}
+% ============================================================
+Android UI is \textbf{event-driven}: the user taps, types or scrolls, and the framework calls the code you
+registered. An \textbf{event listener} is an interface with a callback method; you register an
+implementation on a view with a \code{setOn...Listener()} method.
+
+\subsection{Common Listeners}
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\hdr \hc{Listener} & \hc{Callback} & \hc{Fires when} \\
+\midrule
+\code{View.OnClickListener} & \code{onClick(View)} & View is tapped \\
+\rowcolor{RowAlt}
+\code{View.OnLongClickListener} & \code{onLongClick(View)} & View is pressed and held (return \code{true} to consume) \\
+\code{View.OnTouchListener} & \code{onTouch(View, MotionEvent)} & Any touch: down, move, up \\
+\rowcolor{RowAlt}
+\code{View.OnFocusChangeListener} & \code{onFocusChange(View, boolean)} & View gains or loses focus \\
+\code{CompoundButton.OnCheckedChangeListener} & \code{onCheckedChanged(...)} & CheckBox/Switch toggled \\
+\rowcolor{RowAlt}
+\code{RadioGroup.OnCheckedChangeListener} & \code{onCheckedChanged(group, id)} & Radio selection changes \\
+\code{AdapterView.OnItemSelectedListener} & \code{onItemSelected(...)} & Spinner item chosen \\
+\rowcolor{RowAlt}
+\code{TextWatcher} & \code{before/on/afterTextChanged} & Text in an EditText changes \\
+\code{TextView.OnEditorActionListener} & \code{onEditorAction(...)} & Keyboard action key (Done, Search) pressed \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Four Ways to Handle a Click}
+\begin{lstlisting}[language=Java,caption={1. Anonymous inner class}]
+btnSubmit.setOnClickListener(new View.OnClickListener() {
+    @Override public void onClick(View v) { handleSubmit(); }
+});
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={2. Lambda (Java 8+), the shortest form}]
+btnCancel.setOnClickListener(v -> handleCancel());
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={3. Activity implements the listener (one handler for many views)}]
+public class MainActivity extends AppCompatActivity implements View.OnClickListener {
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        setContentView(R.layout.activity_main);
+        findViewById(R.id.btnSubmit).setOnClickListener(this);
+        findViewById(R.id.btnCancel).setOnClickListener(this);
+    }
+    @Override public void onClick(View v) {
+        int id = v.getId();
+        if (id == R.id.btnSubmit)      { /* submit */ }
+        else if (id == R.id.btnCancel) { /* cancel */ }
+    }
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=XML,caption={4. android:onClick in XML}]
+<Button android:id="@+id/btnSave" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:text="Save"
+        android:onClick="onSaveClicked" />
+\end{lstlisting}
+\begin{lstlisting}[language=Java]
+// must be public, return void, take a single View parameter
+public void onSaveClicked(View view) { /* ... */ }
+\end{lstlisting}
+
+\begin{warnbox}[Resource IDs are not constants]
+Since Android Gradle Plugin 8.0, \code{R.id.*} values are not compile-time constants in app modules, so
+\code{switch (v.getId()) \{ case R.id.btn: ... \}} gives an error. Use \code{if / else if} as above.
+Older notes and tutorials still use \code{switch}.
+\end{warnbox}
+
+\subsection{Long-click, Focus and Keyboard Examples}
+\begin{lstlisting}[language=Java,caption={More listeners}]
+// long click: return true = "I handled it", so a normal click does not also fire
+btnDelete.setOnLongClickListener(v -> {
+    Toast.makeText(this, "Long pressed", Toast.LENGTH_SHORT).show();
+    return true;
+});
+
+// validate when the user leaves a field
+etEmail.setOnFocusChangeListener((v, hasFocus) -> {
+    if (!hasFocus && !Patterns.EMAIL_ADDRESS.matcher(etEmail.getText()).matches()) {
+        etEmail.setError("Invalid e-mail");
+    }
+});
+
+// handle the keyboard "Search" key
+etSearch.setOnEditorActionListener((v, actionId, event) -> {
+    if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+        performSearch(v.getText().toString());
+        return true;
+    }
+    return false;
+});
+\end{lstlisting}
+
+\begin{examtip}
+Be ready to explain: (1) what an event listener is, (2) the four ways to attach a click handler, and
+(3) the difference between \code{onClick} and \code{onLongClick} (the \code{boolean} return value).
+\end{examtip}
+
+% ============================================================
+\section{Toasts, Dialog Boxes and Snackbars}
+% ============================================================
+\subsection{Toast}
+A \textbf{Toast} is a small popup message that disappears by itself. It cannot be interacted with.
+
+\begin{lstlisting}[language=Java,caption={Toast}]
+Toast.makeText(this, "Saved!", Toast.LENGTH_SHORT).show();   // about 2 s
+Toast.makeText(this, "Saved!", Toast.LENGTH_LONG).show();    // about 3.5 s
+\end{lstlisting}
+
+\begin{warnbox}[setGravity() no longer works]
+Calling \code{toast.setGravity(...)} on a text toast is ignored for apps targeting Android 11 (API 30) and
+above. Do not rely on custom Toast positions, and custom-view toasts are blocked in the background. For
+messages that need a position or an action, use a Snackbar.
+\end{warnbox}
+
+\subsection{Snackbar}
+A \textbf{Snackbar} appears at the bottom of the screen and may have one action button (for example
+\emph{Undo}). It needs a \code{View} to attach to (for ConstraintLayout/CoordinatorLayout any view in the screen works).
+
+\begin{lstlisting}[language=Java,caption={Snackbar with an Undo action}]
+Snackbar.make(findViewById(android.R.id.content), "Item deleted", Snackbar.LENGTH_LONG)
+        .setAction("Undo", v -> restoreItem())
+        .show();
+\end{lstlisting}
+
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+\hdr \hc{Feature} & \hc{Toast} & \hc{Snackbar} \\
+\midrule
+Position & System-controlled, bottom area & Bottom of the screen \\
+\rowcolor{RowAlt}
+Action button & None & Optional (one action) \\
+Needs a View & No (needs a Context) & Yes \\
+\rowcolor{RowAlt}
+Dismiss & Automatic & Automatic, or user swipes it away \\
+Use for & Short, simple information & Feedback with an optional action such as Undo \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Dialogs}
+\subsubsection{AlertDialog}
+An \code{AlertDialog} shows a title, message and up to three buttons: positive, negative and neutral.
+Prefer \code{MaterialAlertDialogBuilder} (Material Components) for Material styling; its API is the same as
+\code{AlertDialog.Builder}.
+
+\begin{lstlisting}[language=Java,caption={Confirmation dialog}]
+new AlertDialog.Builder(this)
+    .setTitle("Delete student")
+    .setMessage("Are you sure?")
+    .setPositiveButton("Yes", (dialog, which) -> deleteStudent())
+    .setNegativeButton("No", null)           // null = just dismiss
+    .setNeutralButton("Later", null)
+    .show();
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={List, single-choice and custom-view dialogs}]
+// simple list
+String[] items = {"Item 1", "Item 2", "Item 3"};
+new AlertDialog.Builder(this).setTitle("Select")
+    .setItems(items, (d, which) -> { /* which = position */ }).show();
+
+// single choice (radio buttons)
+new AlertDialog.Builder(this).setTitle("Language")
+    .setSingleChoiceItems(items, 0, (d, which) -> { })
+    .setPositiveButton("OK", null).show();
+
+// custom layout
+View view = getLayoutInflater().inflate(R.layout.dialog_input, null);
+EditText etName = view.findViewById(R.id.etName);
+new AlertDialog.Builder(this).setTitle("Enter name").setView(view)
+    .setPositiveButton("Save", (d, w) -> save(etName.getText().toString()))
+    .setNegativeButton("Cancel", null).show();
+\end{lstlisting}
+
+\subsubsection{Date and Time Pickers}
+\begin{lstlisting}[language=Java,caption={DatePickerDialog}]
+Calendar c = Calendar.getInstance();
+new DatePickerDialog(this,
+    (view, year, month, day) -> tvDate.setText(day + "/" + (month + 1) + "/" + year),
+    c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
+// month is 0-based: January = 0
+\end{lstlisting}
+
+\begin{notebox}[Dialog best practice]
+\code{ProgressDialog} is deprecated; use a \code{ProgressBar} in the layout instead. For dialogs that must
+survive screen rotation, use a \code{DialogFragment} (see Module 3, Fragments); an \code{AlertDialog}
+created directly in an Activity is lost when the Activity is recreated.
+\end{notebox}
+
+% ============================================================
+\section{RecyclerView and Adapters}
+% ============================================================
+\subsection{Why RecyclerView?}
+\code{RecyclerView} shows long scrolling lists or grids efficiently. Instead of creating one view per item it
+\textbf{recycles} the few views that fit on screen: when a row scrolls out, its view is reused for the next
+row that scrolls in, with new data bound to it. It replaces the older \code{ListView} and \code{GridView}.
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={rectangle,rounded corners=3pt,draw=ModBlue,fill=ModBlue!12,minimum width=2.9cm,minimum height=0.9cm,font=\small,align=center},
+  ar/.style={-{Stealth},thick,ModBlue},node distance=0.9cm]
+  \node[box,fill=ModOrange!15,draw=ModOrange] (data) {Data list\\\footnotesize List<Student>};
+  \node[box,right=of data] (adapter) {Adapter\\\footnotesize creates \& binds};
+  \node[box,right=of adapter] (rv) {RecyclerView\\\footnotesize shows items};
+  \node[box,below=0.8cm of rv,fill=ModGreen!15,draw=ModGreen] (lm) {LayoutManager\\\footnotesize arranges items};
+  \node[box,below=0.8cm of adapter,fill=ModGreen!15,draw=ModGreen] (vh) {ViewHolder\\\footnotesize caches row views};
+  \draw[ar] (data)--(adapter); \draw[ar] (adapter)--(rv);
+  \draw[ar] (lm)--(rv); \draw[ar] (adapter)--(vh);
+\end{tikzpicture}
+\end{center}
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Part} & \hc{Role} \\
+\midrule
+\code{RecyclerView} & The scrolling container widget \\
+\rowcolor{RowAlt}
+\code{LayoutManager} & Decides how items are arranged: \code{LinearLayoutManager} (list), \code{GridLayoutManager}, \code{StaggeredGridLayoutManager} \\
+\code{Adapter} & Connects the data to the views: creates and binds item views \\
+\rowcolor{RowAlt}
+\code{ViewHolder} & Holds references to the views of one row so \code{findViewById} is not called repeatedly \\
+\code{ItemAnimator} / \code{DiffUtil} & Animations / efficient calculation of what changed \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Adapter Methods}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Method} & \hc{Purpose} \\
+\midrule
+\code{onCreateViewHolder()} & Inflate the row layout and wrap it in a ViewHolder (called only as many times as needed) \\
+\rowcolor{RowAlt}
+\code{onBindViewHolder()} & Put the data for one position into the holder's views (called often, keep it fast) \\
+\code{getItemCount()} & Total number of items \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Step-by-Step Example: Student List}
+\textbf{Step 1: dependency} (\code{build.gradle}, check the latest version):
+\begin{lstlisting}[language={},caption={Gradle}]
+implementation "androidx.recyclerview:recyclerview:1.3.2"
+\end{lstlisting}
+
+\textbf{Step 2: layout} with the RecyclerView:
+\begin{lstlisting}[language=XML,caption={activity\_main.xml}]
+<androidx.recyclerview.widget.RecyclerView
+    android:id="@+id/recyclerView"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent" />
+\end{lstlisting}
+
+\textbf{Step 3: layout of one row}:
+\begin{lstlisting}[language=XML,caption={res/layout/item\_student.xml}]
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:padding="16dp">
+
+    <TextView android:id="@+id/tvName" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:textSize="18sp"
+        android:textStyle="bold" />
+    <TextView android:id="@+id/tvCourse" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+</LinearLayout>
+\end{lstlisting}
+
+\textbf{Step 4: data class}:
+\begin{lstlisting}[language=Java,caption={Student.java}]
+public class Student {
+    private final String name, course;
+    public Student(String name, String course) { this.name = name; this.course = course; }
+    public String getName()   { return name; }
+    public String getCourse() { return course; }
+}
+\end{lstlisting}
+
+\textbf{Step 5: adapter with a click listener}:
+\begin{lstlisting}[language=Java,caption={StudentAdapter.java}]
+public class StudentAdapter extends RecyclerView.Adapter<StudentAdapter.VH> {
+
+    public interface OnItemClick { void onClick(Student student); }
+
+    private final List<Student> items;
+    private final OnItemClick listener;
+
+    public StudentAdapter(List<Student> items, OnItemClick listener) {
+        this.items = items;
+        this.listener = listener;
+    }
+
+    // ViewHolder: caches the views of one row
+    static class VH extends RecyclerView.ViewHolder {
+        final TextView tvName, tvCourse;
+        VH(View itemView) {
+            super(itemView);
+            tvName = itemView.findViewById(R.id.tvName);
+            tvCourse = itemView.findViewById(R.id.tvCourse);
+        }
+    }
+
+    @NonNull @Override
+    public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        View v = LayoutInflater.from(parent.getContext())
+                .inflate(R.layout.item_student, parent, false);
+        return new VH(v);
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull VH holder, int position) {
+        Student s = items.get(position);
+        holder.tvName.setText(s.getName());
+        holder.tvCourse.setText(s.getCourse());
+        holder.itemView.setOnClickListener(v -> listener.onClick(s));
+    }
+
+    @Override public int getItemCount() { return items.size(); }
+}
+\end{lstlisting}
+
+\textbf{Step 6: connect in the Activity}:
+\begin{lstlisting}[language=Java,caption={MainActivity.java}]
+RecyclerView rv = findViewById(R.id.recyclerView);
+rv.setLayoutManager(new LinearLayoutManager(this));   // vertical list
+
+List<Student> students = new ArrayList<>();
+students.add(new Student("Asha", "B.Sc. CS"));
+students.add(new Student("Ravi", "B.Sc. CS"));
+
+StudentAdapter adapter = new StudentAdapter(students,
+        s -> Toast.makeText(this, s.getName(), Toast.LENGTH_SHORT).show());
+rv.setAdapter(adapter);
+
+// later, after changing the data:
+students.add(new Student("Meera", "B.Sc. CS"));
+adapter.notifyItemInserted(students.size() - 1);       // animates only the new row
+\end{lstlisting}
+
+\subsection{Updating the List}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Method} & \hc{Use} \\
+\midrule
+\code{notifyItemInserted(pos)} & One item added \\
+\rowcolor{RowAlt}
+\code{notifyItemRemoved(pos)} & One item removed \\
+\code{notifyItemChanged(pos)} & One item's data changed \\
+\rowcolor{RowAlt}
+\code{notifyDataSetChanged()} & Everything may have changed; redraws all rows, no animation, so use as a last resort \\
+\code{ListAdapter} + \code{DiffUtil} & Pass a new list with \code{submitList()}; only the differences are updated and animated \\
+\bottomrule
+\end{tabularx}
+
+\begin{tipbox}[Other layouts and positions]
+Grid: \code{rv.setLayoutManager(new GridLayoutManager(this, 2));} (2 columns).
+Horizontal list: \code{new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)}.
+Inside a click listener use \code{holder.getBindingAdapterPosition()} to get the current position
+(\code{getAdapterPosition()} is deprecated), and check it is not \code{NO\_POSITION}.
+\end{tipbox}
+
+\begin{examtip}
+\textbf{ListView vs RecyclerView:} RecyclerView forces the ViewHolder pattern, has pluggable layout managers
+(list, grid, staggered), built-in item animations and better performance. Know the three adapter methods and
+what each does.
+\end{examtip}
+
+% ============================================================
+\section{Menus}
+% ============================================================
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+\hdr \hc{Menu type} & \hc{Description} & \hc{How to implement} \\
+\midrule
+Options menu & Actions in the app bar and its three-dot overflow & \code{onCreateOptionsMenu()}, \code{onOptionsItemSelected()} \\
+\rowcolor{RowAlt}
+Context menu & Floating menu shown on \textbf{long-press} of a view & \code{registerForContextMenu(view)}, \code{onCreateContextMenu()}, \code{onContextItemSelected()} \\
+Popup menu & Menu anchored to a specific view & \code{new PopupMenu(context, anchor)} \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Menu Resource}
+Menus are defined in XML under \code{res/menu/}.
+
+\begin{lstlisting}[language=XML,caption={res/menu/main\_menu.xml}]
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+      xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item android:id="@+id/action_search"
+          android:title="Search"
+          android:icon="@drawable/ic_search"
+          app:showAsAction="ifRoom" />          <!-- show as an icon if there is space -->
+
+    <item android:id="@+id/action_settings"
+          android:title="Settings"
+          app:showAsAction="never" />           <!-- always in the overflow -->
+</menu>
+\end{lstlisting}
+
+\subsection{Options Menu}
+\begin{lstlisting}[language=Java,caption={Options menu}]
+@Override
+public boolean onCreateOptionsMenu(Menu menu) {
+    getMenuInflater().inflate(R.menu.main_menu, menu);
+    return true;                                   // true = show the menu
+}
+
+@Override
+public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+    int id = item.getItemId();
+    if (id == R.id.action_search)        { /* search */   return true; }
+    else if (id == R.id.action_settings) { /* settings */ return true; }
+    return super.onOptionsItemSelected(item);
+}
+\end{lstlisting}
+
+\subsection{Context Menu}
+\begin{lstlisting}[language=Java,caption={Context menu on a TextView}]
+// in onCreate(): long-press on tvItem opens the menu
+registerForContextMenu(tvItem);
+
+@Override
+public void onCreateContextMenu(ContextMenu menu, View v, ContextMenu.ContextMenuInfo info) {
+    super.onCreateContextMenu(menu, v, info);
+    menu.setHeaderTitle("Choose action");
+    getMenuInflater().inflate(R.menu.context_menu, menu);   // edit, delete ...
+}
+
+@Override
+public boolean onContextItemSelected(@NonNull MenuItem item) {
+    int id = item.getItemId();
+    if (id == R.id.action_delete) { /* delete */ return true; }
+    return super.onContextItemSelected(item);
+}
+\end{lstlisting}
+
+\subsection{Popup Menu}
+\begin{lstlisting}[language=Java,caption={Popup menu anchored to a button}]
+btnMore.setOnClickListener(v -> {
+    PopupMenu popup = new PopupMenu(this, v);
+    popup.getMenuInflater().inflate(R.menu.popup_menu, popup.getMenu());
+    popup.setOnMenuItemClickListener(item -> {
+        Toast.makeText(this, item.getTitle(), Toast.LENGTH_SHORT).show();
+        return true;
+    });
+    popup.show();
+});
+\end{lstlisting}
+
+\begin{notebox}[Options menu vs Context menu]
+The options menu belongs to the \emph{screen} (app bar). The context menu belongs to a \emph{specific view}
+and is opened by long-press. In RecyclerView lists, a popup menu opened from an item's button is the usual choice.
+\end{notebox}
+
+% ============================================================
+\section{Lab 2: Login Screen}\label{sec:lab}
+% ============================================================
+\textbf{Syllabus lab:} \emph{Design a login UI screen using different layout managers and widgets.}
+This example combines ConstraintLayout, LinearLayout, Material text fields, a CheckBox, a Button,
+validation, a Toast and a Snackbar.
+
+\subsection{Requirements}
+\begin{itemize}
+  \item E-mail and password fields with validation (empty and format checks).
+  \item ``Show password'' CheckBox and ``Remember me'' option.
+  \item Login button: show an error under each invalid field, otherwise show a Toast.
+  \item ``Forgot password?'' text that shows a Snackbar.
+\end{itemize}
+
+\subsection{Layout}
+\begin{lstlisting}[language=XML,caption={res/layout/activity\_login.xml}]
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:padding="24dp">
+
+    <TextView android:id="@+id/tvTitle"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Welcome back" android:textSize="28sp" android:textStyle="bold"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintVertical_bias="0.15"
+        app:layout_constraintBottom_toTopOf="@id/tilEmail" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/tilEmail"
+        android:layout_width="0dp" android:layout_height="wrap_content"
+        android:hint="E-mail"
+        app:layout_constraintTop_toBottomOf="@id/tvTitle"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/etEmail"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:inputType="textEmailAddress" android:imeOptions="actionNext" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/tilPassword"
+        android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" android:hint="Password"
+        app:endIconMode="password_toggle"
+        app:layout_constraintTop_toBottomOf="@id/tilEmail"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/etPassword"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:inputType="textPassword" android:imeOptions="actionDone" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <!-- LinearLayout row: Remember me (left) and Forgot password (right) -->
+    <LinearLayout android:id="@+id/row"
+        android:layout_width="0dp" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        app:layout_constraintTop_toBottomOf="@id/tilPassword"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <CheckBox android:id="@+id/cbRemember"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="Remember me" />
+
+        <TextView android:id="@+id/tvForgot"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:padding="8dp" android:text="Forgot password?"
+            android:textColor="@color/purple_500" />
+    </LinearLayout>
+
+    <Button android:id="@+id/btnLogin"
+        android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_marginTop="16dp" android:text="Log in"
+        app:layout_constraintTop_toBottomOf="@id/row"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+</androidx.constraintlayout.widget.ConstraintLayout>
+\end{lstlisting}
+
+\subsection{Activity}
+\begin{lstlisting}[language=Java,caption={LoginActivity.java}]
+public class LoginActivity extends AppCompatActivity {
+
+    private TextInputLayout tilEmail, tilPassword;
+    private TextInputEditText etEmail, etPassword;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_login);
+
+        tilEmail    = findViewById(R.id.tilEmail);
+        tilPassword = findViewById(R.id.tilPassword);
+        etEmail     = findViewById(R.id.etEmail);
+        etPassword  = findViewById(R.id.etPassword);
+
+        findViewById(R.id.btnLogin).setOnClickListener(v -> attemptLogin());
+
+        findViewById(R.id.tvForgot).setOnClickListener(v ->
+            Snackbar.make(findViewById(R.id.root), "Reset link sent (demo)",
+                          Snackbar.LENGTH_LONG).show());
+
+        // pressing "Done" on the keyboard also logs in
+        etPassword.setOnEditorActionListener((tv, actionId, e) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) { attemptLogin(); return true; }
+            return false;
+        });
+    }
+
+    private void attemptLogin() {
+        tilEmail.setError(null);
+        tilPassword.setError(null);
+
+        String email = String.valueOf(etEmail.getText()).trim();
+        String pass  = String.valueOf(etPassword.getText());
+
+        boolean valid = true;
+        if (email.isEmpty()) {
+            tilEmail.setError("E-mail is required");            valid = false;
+        } else if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            tilEmail.setError("Enter a valid e-mail");           valid = false;
+        }
+        if (pass.length() < 6) {
+            tilPassword.setError("At least 6 characters");       valid = false;
+        }
+        if (!valid) return;
+
+        Toast.makeText(this, "Login successful", Toast.LENGTH_SHORT).show();
+        // next: start the main screen with an Intent (Module 3)
+    }
+}
+\end{lstlisting}
+
+\begin{notebox}[Material theme needed]
+\code{TextInputLayout} requires the app theme to inherit from a \code{Theme.Material3.*} or
+\code{Theme.MaterialComponents.*} theme, and the \code{com.google.android.material:material} dependency
+(see Section~\ref{sec:deps}). Passwords must never be logged or stored in plain text; real apps
+authenticate against a server.
+\end{notebox}
+
+% ============================================================
+\section{Gradle Dependencies for this Module}\label{sec:deps}
+% ============================================================
+\begin{lstlisting}[language={},caption={build.gradle (Module: app). Use the latest stable versions.}]
+dependencies {
+    implementation "com.google.android.material:material:1.11.0"       // Material widgets, Snackbar
+    implementation "androidx.constraintlayout:constraintlayout:2.1.4"  // ConstraintLayout
+    implementation "androidx.recyclerview:recyclerview:1.3.2"          // RecyclerView
+    implementation "androidx.cardview:cardview:1.0.0"                  // CardView (optional)
+    implementation "com.github.bumptech.glide:glide:4.16.0"            // image loading (optional)
+}
+\end{lstlisting}
+
+% ============================================================
+\section{Key Concepts Summary}
+% ============================================================
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+\hdr \hc{Component} & \hc{Purpose} & \hc{Key attributes / methods} \\
+\midrule
+TextView & Display text & \code{text, textSize, textColor, gravity} \\
+\rowcolor{RowAlt}
+EditText & Text input & \code{hint, inputType, imeOptions, getText()} \\
+Button & Trigger an action & \code{text, setOnClickListener()} \\
+\rowcolor{RowAlt}
+ImageView & Show images & \code{src, scaleType, contentDescription} \\
+CheckBox & Multi-select & \code{isChecked(), setOnCheckedChangeListener()} \\
+\rowcolor{RowAlt}
+RadioButton/Group & Single choice & \code{getCheckedRadioButtonId()} \\
+Spinner & Drop-down & \code{setAdapter(), setOnItemSelectedListener()} \\
+\rowcolor{RowAlt}
+LinearLayout & Row or column & \code{orientation, layout\_weight} \\
+ConstraintLayout & Flat, flexible layout & \code{constraints, bias, chains, guidelines} \\
+\rowcolor{RowAlt}
+FrameLayout & Overlay / fragment container & \code{layout\_gravity} \\
+Toast / Snackbar & Short feedback & \code{makeText().show()} / \code{make().setAction().show()} \\
+\rowcolor{RowAlt}
+AlertDialog & Interactive dialog & \code{Builder, setPositiveButton()} \\
+RecyclerView & Efficient scrolling list & \code{Adapter, ViewHolder, LayoutManager} \\
+\rowcolor{RowAlt}
+Menus & Actions & \code{onCreateOptionsMenu(), registerForContextMenu()} \\
+\bottomrule
+\end{tabularx}
+
+% ============================================================
+\section{Common Interview and Exam Questions}
+% ============================================================
+\begin{enumerate}
+  \item Differentiate \code{match\_parent} and \code{wrap\_content}.
+  \item What is the difference between a View and a ViewGroup?
+  \item Explain the common layout types and when to use each.
+  \item Differentiate \code{gravity} and \code{layout\_gravity}.
+  \item How does \code{layout\_weight} work in a LinearLayout?
+  \item List the advantages of ConstraintLayout over nested layouts.
+  \item Explain chains, guidelines and barriers in ConstraintLayout.
+  \item What is an event listener? Show different ways to handle a button click.
+  \item Differentiate Toast and Snackbar.
+  \item How do you validate input in an EditText?
+  \item Explain the different input types of EditText.
+  \item How do you create an AlertDialog with a custom view?
+  \item What is RecyclerView? Explain the roles of Adapter, ViewHolder and LayoutManager.
+  \item Differentiate ListView and RecyclerView.
+  \item Differentiate options menu, context menu and popup menu.
+  \item What is the difference between \code{dp} and \code{sp}?
+\end{enumerate}
+
+% ============================================================
+\section{Practice Exercises}
+% ============================================================
+\subsection*{Exercise 1: Login screen (Syllabus Lab 2)}
+\begin{itemize}
+  \item Build the screen from Section~\ref{sec:lab} and add a ``Sign up'' button using a different layout.
+  \item Add a Spinner to choose a user role and a RadioGroup for gender.
+\end{itemize}
+
+\subsection*{Exercise 2: Calculator}
+\begin{itemize}
+  \item Use a ConstraintLayout or GridLayout for the keypad and a TextView for the result.
+  \item Handle all buttons with one listener (the Activity implements \code{View.OnClickListener}).
+\end{itemize}
+
+\subsection*{Exercise 3: Registration form}
+\begin{itemize}
+  \item Fields: name, e-mail, phone, date of birth (DatePickerDialog), gender, courses (CheckBoxes).
+  \item Validate every field and show the summary in an AlertDialog.
+\end{itemize}
+
+\subsection*{Exercise 4: Contact list}
+\begin{itemize}
+  \item Show contacts in a RecyclerView with a click listener that opens a Snackbar.
+  \item Add a popup menu on each row (Edit, Delete) and update the list using \code{notifyItemRemoved()}.
+\end{itemize}
+
+\subsection*{Exercise 5: Responsive layout}
+\begin{itemize}
+  \item Create \code{layout-land} for the login screen and compare both orientations.
+  \item Test on a phone and a tablet AVD.
+\end{itemize}
+
+\end{document}

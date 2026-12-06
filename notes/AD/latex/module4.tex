@@ -1,0 +1,1638 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+\usepackage{needspace}   % keeps a section heading together with some text below it
+
+\begin{document}
+
+\moduletitle{4}{Advanced Features\\and Device Integration}{%
+Multimedia: MediaPlayer, VideoView, Audio Focus \textbullet\ Camera: Intent and CameraX \textbullet\
+Sensors: Accelerometer, Gyroscope, Step Counter \textbullet\ Location and Google Maps \textbullet\
+Background Tasks: Handler, AsyncTask (legacy), WorkManager \textbullet\ Permissions and Security \textbullet\
+Labs 6--9}
+
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Overview of Advanced Features}
+% ============================================================
+Module 4 shows how an app reaches beyond its own screens and talks to the \textbf{device hardware}
+(speaker, camera, sensors, GPS) and to the \textbf{system} (background scheduling, permissions).
+Almost every feature in this module follows the same three-step recipe:
+
+\begin{enumerate}
+  \item \textbf{Declare} what the app needs in \code{AndroidManifest.xml} (permissions, hardware features).
+  \item \textbf{Ask} the user at run time for any \emph{dangerous} permission (Section~\ref{sec:perm}).
+  \item \textbf{Use} the API, and \textbf{release} the resource when the screen is not visible.
+\end{enumerate}
+
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\hdr \hc{Area} & \hc{Main API} & \hc{What it gives you} \\
+\midrule
+Audio and video & \code{MediaPlayer}, \code{VideoView} & Play media from resources, files or URLs \\
+\rowcolor{RowAlt}
+Camera & Intent, \code{CameraX} & Capture photos and video \\
+Sensors & \code{SensorManager} & Motion, position and environment data \\
+\rowcolor{RowAlt}
+Location & \code{FusedLocationProviderClient} & Device position with good battery use \\
+Maps & Maps SDK for Android & Interactive map, markers, camera control \\
+\rowcolor{RowAlt}
+Background work & \code{Executor}, \code{WorkManager} & Work that must not block the UI thread \\
+Security & Runtime permissions, Keystore & Protect user data and the app \\
+\bottomrule
+\end{tabularx}
+
+\begin{notebox}[Where did Services and Broadcast Receivers go?]
+The older study PDF called ``Module 4'' covered Services, Broadcast Receivers and permissions.
+Those topics are not in the official syllabus for this module, so they will live in a separate
+supplementary appendix. Foreground services are mentioned here only where they matter
+for media, location and background work.
+\end{notebox}
+
+\begin{warnbox}[Before you start: Gradle versions]
+Library versions change every few weeks. The versions in this module were checked against
+developer.android.com in December 2026. Prefer the version Android Studio suggests, and
+look up the current number at \url{https://developer.android.com/jetpack/androidx/versions} and
+\url{https://developers.google.com/android/guides/releases}.
+\end{warnbox}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Multimedia: Audio and Video}
+% ============================================================
+\subsection{Audio with MediaPlayer}
+\code{MediaPlayer} plays audio and video from a raw resource, a file, or a URL.
+Its life is a small state machine: \emph{create/prepare} $\rightarrow$ \emph{start/pause} $\rightarrow$ \emph{release}.
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Method} & \hc{Purpose} \\
+\midrule
+\code{MediaPlayer.create(ctx, R.raw.file)} & Creates a player that is \emph{already prepared}; returns \code{null} if it fails \\
+\rowcolor{RowAlt}
+\code{setDataSource(...)} + \code{prepareAsync()} & For files and URLs; wait for \code{OnPreparedListener} before \code{start()} \\
+\code{start()} / \code{pause()} & Begin or resume / pause playback \\
+\rowcolor{RowAlt}
+\code{stop()} & Stop; the player must be prepared again before the next \code{start()} \\
+\code{seekTo(ms)} & Jump to a position in milliseconds \\
+\rowcolor{RowAlt}
+\code{getCurrentPosition()}, \code{getDuration()} & Current position and total length (ms) \\
+\code{isPlaying()} & Whether audio is playing right now \\
+\rowcolor{RowAlt}
+\code{setLooping(true)}, \code{setVolume(l, r)} & Repeat; volume from \code{0f} to \code{1f} \\
+\code{release()} & Free the native resources. \textbf{Always call it}, then set the field to \code{null} \\
+\bottomrule
+\end{tabularx}
+
+\begin{lstlisting}[language=Java,caption={Core MediaPlayer pattern}]
+mediaPlayer = MediaPlayer.create(this, R.raw.sample_audio);   // prepared
+mediaPlayer.setOnCompletionListener(mp -> tvStatus.setText("Playback completed"));
+
+mediaPlayer.start();      // play
+mediaPlayer.pause();      // pause (position is kept)
+mediaPlayer.seekTo(0);    // back to start
+
+@Override
+protected void onStop() {            // user can no longer see the screen
+    super.onStop();
+    if (mediaPlayer != null && mediaPlayer.isPlaying()) mediaPlayer.pause();
+}
+
+@Override
+protected void onDestroy() {
+    super.onDestroy();
+    if (mediaPlayer != null) {
+        mediaPlayer.release();       // never forget this
+        mediaPlayer = null;
+    }
+}
+\end{lstlisting}
+
+\begin{warnbox}[Playing in the background]
+A \code{MediaPlayer} owned by an Activity stops when the Activity is destroyed. To keep music playing with the
+screen off you need a \textbf{foreground service} of type \code{mediaPlayback} (Section~\ref{sec:fgs}); modern apps
+use \textbf{Media3} with a \code{MediaSessionService}, which also provides lock-screen controls.
+\end{warnbox}
+
+\subsection{Video with VideoView}
+\code{VideoView} is a ready-made widget (surface plus \code{MediaPlayer}) and is the quickest way to show a video.
+Add a \code{MediaController} to get play, pause and seek controls for free.
+
+\begin{lstlisting}[language=XML,caption={VideoView in the layout}]
+<VideoView
+    android:id="@+id/videoView"
+    android:layout_width="match_parent"
+    android:layout_height="220dp" />
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={Playing a video from res/raw}]
+VideoView videoView = findViewById(R.id.videoView);
+Uri uri = Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.sample_video);
+videoView.setVideoURI(uri);
+
+MediaController controller = new MediaController(this);
+controller.setAnchorView(videoView);
+videoView.setMediaController(controller);
+
+videoView.setOnCompletionListener(mp -> Toast.makeText(this, "Done", Toast.LENGTH_SHORT).show());
+videoView.setOnErrorListener((mp, what, extra) -> { Log.e("Video", "error " + what); return true; });
+videoView.start();
+\end{lstlisting}
+
+\begin{tabularx}{\textwidth}{@{}Y Y@{}}
+\toprule
+\hdr \hc{MediaPlayer} & \hc{VideoView} \\
+\midrule
+Low-level class; audio and video; you manage state and the display surface & UI widget; video only; handles the surface and prepare step for you \\
+\rowcolor{RowAlt}
+Needs more code, but full control (looping, volume, audio routing) & Very little code; \code{MediaController} provides the controls \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Audio Focus}
+Several apps share one speaker. Android uses \textbf{audio focus}: before playing, an app \emph{requests} focus and
+then reacts when another app takes it (for example, an incoming call).
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Focus event} & \hc{Recommended action} \\
+\midrule
+\code{AUDIOFOCUS\_GAIN} & Restore full volume; resume if you paused because of a transient loss \\
+\rowcolor{RowAlt}
+\code{AUDIOFOCUS\_LOSS} & Another app took focus for good: pause and abandon focus \\
+\code{AUDIOFOCUS\_LOSS\_TRANSIENT} & Short loss (e.g.\ phone call): pause, resume on gain \\
+\rowcolor{RowAlt}
+\code{AUDIOFOCUS\_LOSS\_TRANSIENT\_CAN\_DUCK} & Navigation prompt, for example: lower the volume (about 30\%) and keep playing \\
+\bottomrule
+\end{tabularx}
+
+\begin{lstlisting}[language=Java,caption={Requesting audio focus (API 26+, AudioFocusRequest)}]
+private AudioManager audioManager;
+private AudioFocusRequest focusRequest;
+
+private void setupFocus() {
+    audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+    AudioAttributes attrs = new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build();
+    focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(attrs)
+            .setOnAudioFocusChangeListener(this::onFocusChange)
+            .build();
+}
+
+private void play() {
+    int result = audioManager.requestAudioFocus(focusRequest);
+    if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) mediaPlayer.start();
+}
+
+private void onFocusChange(int change) {
+    switch (change) {
+        case AudioManager.AUDIOFOCUS_GAIN:
+            mediaPlayer.setVolume(1f, 1f);
+            if (!mediaPlayer.isPlaying()) mediaPlayer.start();
+            break;
+        case AudioManager.AUDIOFOCUS_LOSS:
+            mediaPlayer.pause();
+            audioManager.abandonAudioFocusRequest(focusRequest);
+            break;
+        case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+            mediaPlayer.pause();
+            break;
+        case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
+            mediaPlayer.setVolume(0.3f, 0.3f);
+            break;
+    }
+}
+\end{lstlisting}
+
+\begin{warnbox}[Deprecated focus API]
+The older \code{requestAudioFocus(listener, streamType, durationHint)} call used in many tutorials and in the old
+notes is deprecated since API 26. Use \code{AudioFocusRequest} as above (or \code{AudioManagerCompat} if your
+\code{minSdk} is below 26), and call \code{abandonAudioFocusRequest()} when playback ends.
+\end{warnbox}
+
+\subsection{Media3 / ExoPlayer (supplementary)}
+\code{MediaPlayer} is fine for short local clips and for the syllabus labs. For streaming (HLS, DASH),
+playlists, background playback and better format support, Google recommends \textbf{Jetpack Media3 ExoPlayer}.
+
+\begin{lstlisting}[language=Java,caption={Media3 ExoPlayer in six lines (supplementary)}]
+// build.gradle: implementation "androidx.media3:media3-exoplayer:$media3_version"
+//               implementation "androidx.media3:media3-ui:$media3_version"
+ExoPlayer player = new ExoPlayer.Builder(this).build();
+playerView.setPlayer(player);                       // androidx.media3.ui.PlayerView in XML
+player.setMediaItem(MediaItem.fromUri("https://example.com/video.mp4"));
+player.prepare();
+player.play();
+// in onStop()/onDestroy(): player.release();
+\end{lstlisting}
+
+\subsection{Lab 8: Media Player App (audio with SeekBar)}
+\textbf{Goal:} play, pause and stop a sound with a seek bar. Put an audio file named \code{sample\_audio.mp3}
+in \code{res/raw/} (file names must be lower case, with no spaces).
+
+\begin{lstlisting}[language=XML,caption={res/layout/activity\_media.xml}]
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="24dp">
+
+    <TextView android:id="@+id/tvStatus"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Ready" android:textSize="18sp" />
+
+    <SeekBar android:id="@+id/seekBar"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="16dp" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layout_marginTop="16dp">
+        <Button android:id="@+id/btnPlay" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:text="Play" />
+        <Button android:id="@+id/btnPause" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:text="Pause" />
+        <Button android:id="@+id/btnStop" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:text="Stop" />
+    </LinearLayout>
+</LinearLayout>
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={MediaActivity.java}]
+public class MediaActivity extends AppCompatActivity {
+    private MediaPlayer player;
+    private SeekBar seekBar;
+    private TextView tvStatus;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    // Moves the seek bar twice a second while audio is playing
+    private final Runnable ticker = new Runnable() {
+        @Override public void run() {
+            if (player != null && player.isPlaying()) {
+                seekBar.setProgress(player.getCurrentPosition());
+            }
+            handler.postDelayed(this, 500);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_media);
+        seekBar  = findViewById(R.id.seekBar);
+        tvStatus = findViewById(R.id.tvStatus);
+
+        player = MediaPlayer.create(this, R.raw.sample_audio);
+        if (player == null) { tvStatus.setText("Could not load audio"); return; }
+        seekBar.setMax(player.getDuration());
+        player.setOnCompletionListener(mp -> {
+            tvStatus.setText("Completed");
+            seekBar.setProgress(0);
+        });
+
+        findViewById(R.id.btnPlay).setOnClickListener(v -> {
+            player.start();
+            tvStatus.setText("Playing");
+            handler.post(ticker);
+        });
+        findViewById(R.id.btnPause).setOnClickListener(v -> {
+            player.pause();
+            tvStatus.setText("Paused");
+        });
+        findViewById(R.id.btnStop).setOnClickListener(v -> {
+            player.pause();          // pause + seekTo(0) avoids a second prepare()
+            player.seekTo(0);
+            seekBar.setProgress(0);
+            tvStatus.setText("Stopped");
+        });
+
+        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (fromUser) player.seekTo(progress);
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) { }
+            @Override public void onStopTrackingTouch(SeekBar sb) { }
+        });
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (player != null && player.isPlaying()) player.pause();
+    }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        handler.removeCallbacks(ticker);
+        if (player != null) { player.release(); player = null; }
+    }
+}
+\end{lstlisting}
+
+\begin{tipbox}[Lab checklist]
+(1)~Audio plays and pauses. (2)~The seek bar moves and can be dragged. (3)~Rotating the screen does not crash
+(playback restarts, because the Activity is recreated; try saving the position in \code{onSaveInstanceState}).
+(4)~Pressing Home pauses audio. For a \textbf{video} version, replace the player with the \code{VideoView} code above.
+\end{tipbox}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Camera Integration}
+% ============================================================
+There are two ways to take a picture. Choose by how much control you need.
+
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+\hdr \hc{Approach} & \hc{Use when} & \hc{Trade-off} \\
+\midrule
+Intent to the camera app (\code{TakePicture} contract) & You just need a photo back & No camera UI or lifecycle to manage; no control over the preview \\
+\rowcolor{RowAlt}
+\textbf{CameraX} & You want your own in-app preview, flash/zoom controls, analysis & More code, but lifecycle-aware and consistent across devices \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Method 1: Intent with the Activity Result API}
+\begin{warnbox}[startActivityForResult is deprecated]
+The old notes used \code{startActivityForResult()} and \code{onActivityResult()} for the camera. These are deprecated.
+Use \code{registerForActivityResult()} with a ready-made \textbf{contract}. \code{TakePicturePreview} returns a small
+thumbnail \code{Bitmap}; \code{TakePicture} saves the full image to a \code{Uri} you supply.
+\end{warnbox}
+
+\begin{lstlisting}[language=Java,caption={Taking a full-size photo with TakePicture}]
+private Uri photoUri;
+
+private final ActivityResultLauncher<Uri> takePicture =
+        registerForActivityResult(new ActivityResultContracts.TakePicture(), success -> {
+            if (success) imageView.setImageURI(photoUri);
+            else Toast.makeText(this, "Cancelled", Toast.LENGTH_SHORT).show();
+        });
+
+private void launchCamera() {
+    File dir = new File(getCacheDir(), "images");
+    dir.mkdirs();
+    File file = new File(dir, "photo_" + System.currentTimeMillis() + ".jpg");
+    photoUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+    takePicture.launch(photoUri);
+}
+\end{lstlisting}
+
+The camera app writes into your file through a \textbf{FileProvider}, so you must declare it in the manifest and describe
+the shareable folders in an XML file.
+
+\begin{lstlisting}[language=XML,caption={AndroidManifest.xml (inside <application>)}]
+<provider
+    android:name="androidx.core.content.FileProvider"
+    android:authorities="${applicationId}.fileprovider"
+    android:exported="false"
+    android:grantUriPermissions="true">
+    <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/file_paths" />
+</provider>
+\end{lstlisting}
+
+\begin{lstlisting}[language=XML,caption={res/xml/file\_paths.xml}]
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="images" path="images/" />
+</paths>
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={Thumbnail only: TakePicturePreview}]
+private final ActivityResultLauncher<Void> takeThumb =
+        registerForActivityResult(new ActivityResultContracts.TakePicturePreview(),
+                bitmap -> { if (bitmap != null) imageView.setImageBitmap(bitmap); });
+// takeThumb.launch(null);
+\end{lstlisting}
+
+\begin{warnbox}[Camera permission gotcha]
+If your manifest \emph{declares} \code{android.permission.CAMERA} (for example because you also use CameraX),
+then launching the camera \emph{app} also needs the permission granted at run time, otherwise a
+\code{SecurityException} is thrown. If you never declare it, the camera app handles permission itself.
+Also keep \code{photoUri} in \code{onSaveInstanceState}: the Activity can be recreated while the camera app is open.
+\end{warnbox}
+
+\subsection{Method 2: CameraX (recommended for custom cameras)}
+CameraX is a Jetpack library built on Camera2. It is \textbf{lifecycle-aware}: you bind use cases to the Activity
+and CameraX opens and closes the camera for you.
+
+\begin{lstlisting}[language={},caption={build.gradle (Module: app)}]
+def camerax_version = "1.5.1"
+implementation "androidx.camera:camera-core:$camerax_version"
+implementation "androidx.camera:camera-camera2:$camerax_version"
+implementation "androidx.camera:camera-lifecycle:$camerax_version"
+implementation "androidx.camera:camera-view:$camerax_version"
+\end{lstlisting}
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Class} & \hc{Purpose} \\
+\midrule
+\code{ProcessCameraProvider} & Binds camera use cases to a lifecycle owner \\
+\rowcolor{RowAlt}
+\code{Preview} & Live viewfinder; shown in a \code{PreviewView} \\
+\code{ImageCapture} & Takes still photos to a file or \code{MediaStore} \\
+\rowcolor{RowAlt}
+\code{ImageAnalysis} & Frame-by-frame analysis (barcode scanning, ML) \\
+\code{VideoCapture} & Records video \\
+\rowcolor{RowAlt}
+\code{CameraSelector} & Chooses the front or back camera \\
+\code{PreviewView} & The UI widget that displays the preview \\
+\bottomrule
+\end{tabularx}
+
+\begin{lstlisting}[language=Java,caption={Starting the preview and binding to the lifecycle}]
+private ImageCapture imageCapture;
+
+private void startCamera() {
+    ListenableFuture<ProcessCameraProvider> future = ProcessCameraProvider.getInstance(this);
+    future.addListener(() -> {
+        try {
+            ProcessCameraProvider provider = future.get();
+
+            Preview preview = new Preview.Builder().build();
+            preview.setSurfaceProvider(previewView.getSurfaceProvider());
+
+            imageCapture = new ImageCapture.Builder().build();
+
+            provider.unbindAll();
+            provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA,
+                                     preview, imageCapture);
+        } catch (ExecutionException | InterruptedException e) {
+            Log.e("CameraX", "Could not start camera", e);
+        }
+    }, ContextCompat.getMainExecutor(this));
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={Capturing a photo into the gallery (MediaStore, no storage permission)}]
+private void takePhoto() {
+    if (imageCapture == null) return;
+
+    ContentValues values = new ContentValues();
+    values.put(MediaStore.MediaColumns.DISPLAY_NAME, "IMG_" + System.currentTimeMillis());
+    values.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+    values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/MyApp");   // API 29+
+
+    ImageCapture.OutputFileOptions options = new ImageCapture.OutputFileOptions.Builder(
+            getContentResolver(),
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            values).build();
+
+    imageCapture.takePicture(options, ContextCompat.getMainExecutor(this),
+        new ImageCapture.OnImageSavedCallback() {
+            @Override
+            public void onImageSaved(@NonNull ImageCapture.OutputFileResults r) {
+                Toast.makeText(MainActivity.this, "Saved: " + r.getSavedUri(),
+                               Toast.LENGTH_SHORT).show();
+            }
+            @Override
+            public void onError(@NonNull ImageCaptureException e) {
+                Log.e("CameraX", "Capture failed", e);
+            }
+        });
+}
+\end{lstlisting}
+
+\begin{notebox}[Java and ListenableFuture]
+In a Java project the compiler may report ``cannot access ListenableFuture''. Fix it by adding
+\code{implementation 'com.google.guava:guava:33.0.0-android'} (or a newer version).
+Kotlin projects usually use \code{await()} from coroutines instead.
+\end{notebox}
+
+\subsection{Lab 7: Capture an Image and Display It}
+\textbf{Goal:} a button opens the camera, and the photo appears in an \code{ImageView}. The complete lab combines three
+pieces already shown: the \code{TakePicture} launcher, the \code{FileProvider} entries, and a permission launcher
+if you declared \code{CAMERA}.
+
+\begin{lstlisting}[language=XML,caption={res/layout/activity\_camera.xml}]
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="16dp" android:gravity="center_horizontal">
+
+    <Button android:id="@+id/btnCapture"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Take photo" />
+
+    <ImageView android:id="@+id/imageView"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="16dp"
+        android:scaleType="centerInside" android:contentDescription="Captured photo" />
+</LinearLayout>
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={CameraActivity.java (Lab 7)}]
+public class CameraActivity extends AppCompatActivity {
+    private ImageView imageView;
+    private Uri photoUri;
+
+    private final ActivityResultLauncher<Uri> takePicture =
+            registerForActivityResult(new ActivityResultContracts.TakePicture(), ok -> {
+                if (ok) imageView.setImageURI(photoUri);
+            });
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_camera);
+        imageView = findViewById(R.id.imageView);
+
+        if (savedInstanceState != null) {                      // survive rotation
+            photoUri = savedInstanceState.getParcelable("photoUri");
+            if (photoUri != null) imageView.setImageURI(photoUri);
+        }
+        findViewById(R.id.btnCapture).setOnClickListener(v -> {
+            File dir = new File(getCacheDir(), "images");
+            dir.mkdirs();
+            File file = new File(dir, "photo_" + System.currentTimeMillis() + ".jpg");
+            photoUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            takePicture.launch(photoUri);
+        });
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putParcelable("photoUri", photoUri);
+    }
+}
+\end{lstlisting}
+
+\begin{tipbox}[Testing on the emulator]
+The emulator has a virtual camera that shows a moving scene; it is enough to complete this lab.
+On a real phone, large photos shown with \code{setImageURI} can use a lot of memory; for galleries use
+Glide or Coil to load a scaled version.
+\end{tipbox}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Accessing Device Sensors}
+% ============================================================
+\subsection{Sensor Overview}
+Sensors are read through the \code{SensorManager} system service. They fall into three groups:
+\textbf{motion} (acceleration, rotation), \textbf{position} (orientation, magnetic field, proximity) and
+\textbf{environment} (light, pressure, temperature).
+
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\hdr \hc{Sensor} & \hc{Constant} & \hc{Measures / typical use} \\
+\midrule
+Accelerometer & \code{TYPE\_ACCELEROMETER} & Acceleration including gravity, in m/s$^2$: shake, tilt \\
+\rowcolor{RowAlt}
+Gyroscope & \code{TYPE\_GYROSCOPE} & Rotation speed in rad/s: games, turning detection \\
+Magnetometer & \code{TYPE\_MAGNETIC\_FIELD} & Magnetic field in $\mu$T: compass \\
+\rowcolor{RowAlt}
+Proximity & \code{TYPE\_PROXIMITY} & Distance to an object: screen off during a call \\
+Light & \code{TYPE\_LIGHT} & Ambient light in lux: auto-brightness \\
+\rowcolor{RowAlt}
+Gravity / Linear acc. & \code{TYPE\_GRAVITY}, \code{TYPE\_LINEAR\_ACCELERATION} & Gravity only / acceleration without gravity \\
+Rotation vector & \code{TYPE\_ROTATION\_VECTOR} & Fused device orientation (stable, drift-free) \\
+\rowcolor{RowAlt}
+Step counter / detector & \code{TYPE\_STEP\_COUNTER}, \code{TYPE\_STEP\_DETECTOR} & Total steps since reboot / one event per step \\
+\bottomrule
+\end{tabularx}
+
+\subsection{The Basic Sensor Pattern}
+\begin{enumerate}
+  \item Get the \code{SensorManager}, then the \code{Sensor}. \textbf{Check for \code{null}}: not every device has every sensor.
+  \item Implement \code{SensorEventListener}: \code{onSensorChanged()} and \code{onAccuracyChanged()}.
+  \item \textbf{Register} the listener in \code{onResume()}.
+  \item \textbf{Unregister} it in \code{onPause()}. Forgetting this drains the battery.
+\end{enumerate}
+
+\begin{lstlisting}[language=Java,caption={Sensor skeleton}]
+public class SensorActivity extends AppCompatActivity implements SensorEventListener {
+    private SensorManager sm;
+    private Sensor accel;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        setContentView(R.layout.activity_sensor);
+        sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (accel == null) {
+            Toast.makeText(this, "No accelerometer on this device", Toast.LENGTH_LONG).show();
+            finish();
+        }
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_UI);
+    }
+    @Override protected void onPause() {
+        super.onPause();
+        sm.unregisterListener(this);
+    }
+    @Override public void onSensorChanged(SensorEvent event) {
+        float x = event.values[0], y = event.values[1], z = event.values[2];
+    }
+    @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }
+}
+\end{lstlisting}
+
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\hdr \hc{Delay constant} & \hc{Approx.\ interval} & \hc{Use for} \\
+\midrule
+\code{SENSOR\_DELAY\_FASTEST} & as fast as possible & Special cases only; high battery use \\
+\rowcolor{RowAlt}
+\code{SENSOR\_DELAY\_GAME} & about 20 ms & Games \\
+\code{SENSOR\_DELAY\_UI} & about 60 ms & UI updates \\
+\rowcolor{RowAlt}
+\code{SENSOR\_DELAY\_NORMAL} & about 200 ms & General purpose (default) \\
+\bottomrule
+\end{tabularx}
+
+\begin{notebox}[High sampling rates (Android 12+)]
+Apps that ask for more than 200 Hz need the normal permission \code{HIGH\_SAMPLING\_RATE\_SENSORS};
+without it the system caps the rate. Ordinary shake detection does not need it.
+\end{notebox}
+
+\subsection{Accelerometer: Shake Detection}
+At rest the accelerometer reports about $9.81$ m/s$^2$ (1\,g) because of gravity. Dividing by
+\code{SensorManager.GRAVITY\_EARTH} gives a value in \emph{g}. A shake is a magnitude well above 1\,g.
+A minimum gap between shakes stops one shake being counted many times.
+
+\[
+  g_{\text{force}} = \sqrt{\left(\tfrac{x}{9.81}\right)^2 + \left(\tfrac{y}{9.81}\right)^2 + \left(\tfrac{z}{9.81}\right)^2}
+\]
+
+\begin{lstlisting}[language=Java,caption={Shake test inside onSensorChanged()}]
+private static final float SHAKE_THRESHOLD_G = 2.7f;   // tune: lower = more sensitive
+private static final long  MIN_GAP_MS        = 800;
+private long lastShake = 0;
+
+@Override
+public void onSensorChanged(SensorEvent event) {
+    float gX = event.values[0] / SensorManager.GRAVITY_EARTH;
+    float gY = event.values[1] / SensorManager.GRAVITY_EARTH;
+    float gZ = event.values[2] / SensorManager.GRAVITY_EARTH;
+    float gForce = (float) Math.sqrt(gX * gX + gY * gY + gZ * gZ);
+
+    if (gForce > SHAKE_THRESHOLD_G) {
+        long now = SystemClock.elapsedRealtime();        // monotonic clock
+        if (now - lastShake > MIN_GAP_MS) {
+            lastShake = now;
+            onShake();
+        }
+    }
+}
+\end{lstlisting}
+
+\subsection{Gyroscope}
+The gyroscope reports the \textbf{angular velocity} in radians per second around the device axes:
+\code{values[0]} about X (pitch), \code{values[1]} about Y (roll) and \code{values[2]} about Z (yaw, turning like a steering wheel
+when the phone lies flat). To get an \emph{angle}, multiply the speed by the time between two events and add it up (integration).
+\code{event.timestamp} is in nanoseconds.
+
+\begin{lstlisting}[language=Java,caption={Gyroscope: rotation angle around Z by integration}]
+private static final float NS_TO_S = 1.0f / 1_000_000_000.0f;
+private long  lastTimestamp = 0;
+private float angleZ = 0f;                    // radians
+
+// onCreate():  gyro = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE);   (check for null)
+// onResume():  sm.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME);
+// onPause():   sm.unregisterListener(this);  lastTimestamp = 0;
+
+@Override
+public void onSensorChanged(SensorEvent event) {
+    if (event.sensor.getType() != Sensor.TYPE_GYROSCOPE) return;
+
+    float wZ = event.values[2];               // rad/s around Z
+    if (lastTimestamp != 0) {
+        float dt = (event.timestamp - lastTimestamp) * NS_TO_S;
+        angleZ += wZ * dt;                    // angle = speed x time
+    }
+    lastTimestamp = event.timestamp;
+
+    double degrees = Math.toDegrees(angleZ);
+    tvAngle.setText(String.format(Locale.US, "Rotation about Z: %.1f deg", degrees));
+
+    if (Math.abs(wZ) > 3.0f) {                // faster than about 170 deg/s
+        tvAngle.append("  (fast spin!)");
+    }
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=Kotlin,caption={Gyroscope in Kotlin}]
+override fun onSensorChanged(event: SensorEvent) {
+    if (event.sensor.type != Sensor.TYPE_GYROSCOPE) return
+    val wZ = event.values[2]
+    if (lastTimestamp != 0L) angleZ += wZ * (event.timestamp - lastTimestamp) * NS_TO_S
+    lastTimestamp = event.timestamp
+    tvAngle.text = "Rotation about Z: %.1f deg".format(Math.toDegrees(angleZ.toDouble()))
+}
+\end{lstlisting}
+
+\begin{warnbox}[Gyroscope drift]
+Integrating a gyroscope slowly accumulates error, so the angle drifts. For a stable orientation (compass,
+AR, level tool) use \code{TYPE\_ROTATION\_VECTOR} together with the \code{SensorManager} helpers
+\code{getRotationMatrixFromVector()} and \code{getOrientation()}. The rotation vector already fuses the gyroscope,
+accelerometer and magnetometer for you.
+\end{warnbox}
+
+\subsection{Step Counter}
+\code{TYPE\_STEP\_COUNTER} gives the \textbf{total steps since the last reboot} and is hardware-accelerated and battery-friendly.
+Because it counts since boot, store a baseline to show ``steps this session''.
+
+\begin{warnbox}[Permission needed from Android 10]
+Reading the step counter requires the \textbf{dangerous} permission \code{ACTIVITY\_RECOGNITION} on API 29 and above
+(no permission on API 28 and below). Request it at run time before registering the listener. This permission is
+missing from the old notes.
+\end{warnbox}
+
+\begin{lstlisting}[language=Java,caption={Step counter with permission}]
+// Manifest:  <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+private int baseline = -1;
+
+private final ActivityResultLauncher<String> activityPermission =
+        registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+            if (granted) startCounting();
+            else tvSteps.setText("Permission denied: step counting unavailable");
+        });
+
+private void startCounting() {
+    Sensor stepSensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+    if (stepSensor == null) { tvSteps.setText("No step counter on this device"); return; }
+    sm.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_NORMAL);
+}
+
+@Override
+public void onSensorChanged(SensorEvent event) {
+    if (event.sensor.getType() == Sensor.TYPE_STEP_COUNTER) {
+        int total = (int) event.values[0];        // steps since reboot
+        if (baseline < 0) baseline = total;
+        tvSteps.setText("Steps this session: " + (total - baseline));
+    }
+}
+\end{lstlisting}
+
+\subsection{Lab 9: Sensor-Based Interaction (Shake Detection)}
+\textbf{Goal:} shake the phone to change a message, count shakes and vibrate. On the emulator use
+\textit{Extended controls $\rightarrow$ Virtual sensors $\rightarrow$ Device pose} and the \emph{Move} controls, or use a real phone.
+
+\begin{lstlisting}[language=Java,caption={ShakeActivity.java (Lab 9)}]
+public class ShakeActivity extends AppCompatActivity implements SensorEventListener {
+    private static final float THRESHOLD_G = 2.7f;
+    private static final long  MIN_GAP_MS  = 800;
+
+    private SensorManager sm;
+    private Sensor accel;
+    private TextView tvInfo;
+    private int shakeCount = 0;
+    private long lastShake = 0;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_shake);       // one TextView with id tvInfo
+        tvInfo = findViewById(R.id.tvInfo);
+        sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (accel == null) tvInfo.setText("No accelerometer available");
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (accel != null) sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_UI);
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        sm.unregisterListener(this);
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent e) {
+        float gX = e.values[0] / SensorManager.GRAVITY_EARTH;
+        float gY = e.values[1] / SensorManager.GRAVITY_EARTH;
+        float gZ = e.values[2] / SensorManager.GRAVITY_EARTH;
+        float g = (float) Math.sqrt(gX * gX + gY * gY + gZ * gZ);
+
+        long now = SystemClock.elapsedRealtime();
+        if (g > THRESHOLD_G && now - lastShake > MIN_GAP_MS) {
+            lastShake = now;
+            shakeCount++;
+            tvInfo.setText("Shake detected! Count: " + shakeCount);
+            vibrate();
+        }
+    }
+
+    @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
+
+    @SuppressWarnings("deprecation")
+    private void vibrate() {
+        Vibrator v;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            v = vm.getDefaultVibrator();
+        } else {
+            v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        }
+        v.vibrate(VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE));
+    }
+}
+\end{lstlisting}
+
+\begin{tipbox}[Manifest and tuning]
+Add \code{<uses-permission android:name="android.permission.VIBRATE" />} (a normal permission, granted automatically).
+Make the sensitivity adjustable with a \code{SeekBar} that changes \code{THRESHOLD\_G} between 1.5 and 4.0 for extra credit.
+\end{tipbox}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Location and Maps}
+% ============================================================
+\subsection{Setup}
+\begin{lstlisting}[language={},caption={build.gradle (Module: app)}]
+implementation 'com.google.android.gms:play-services-location:21.4.0'
+implementation 'com.google.android.gms:play-services-maps:20.1.0'
+\end{lstlisting}
+
+\begin{lstlisting}[language=XML,caption={AndroidManifest.xml}]
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+<application ...>
+    <!-- Maps API key: never hard-code it in source control (see below) -->
+    <meta-data
+        android:name="com.google.android.geo.API_KEY"
+        android:value="${MAPS_API_KEY}" />
+</application>
+\end{lstlisting}
+
+\begin{notebox}[Getting a Maps API key]
+(1)~In the Google Cloud console create a project and \textbf{enable ``Maps SDK for Android''}.
+(2)~Create an API key and \textbf{restrict it} to your app's package name and SHA-1 signing fingerprint.
+(3)~Put \code{MAPS\_API\_KEY=...} in \code{local.properties} (which is not committed to Git) and read it with the
+\emph{Secrets Gradle Plugin} so the manifest can use \code{\$\{MAPS\_API\_KEY\}}.
+(4)~Test on an emulator image labelled \textbf{Google APIs} or \textbf{Google Play}; plain AOSP images cannot show Google Maps.
+\end{notebox}
+
+\subsection{Permissions for Location}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Permission} & \hc{Meaning} \\
+\midrule
+\code{ACCESS\_COARSE\_LOCATION} & Approximate location (roughly a city block) \\
+\rowcolor{RowAlt}
+\code{ACCESS\_FINE\_LOCATION} & Precise location (GPS); request together with coarse \\
+\code{ACCESS\_BACKGROUND\_LOCATION} & Location while the app is not visible (API 29+); a \emph{separate} request, with strict Play review \\
+\bottomrule
+\end{tabularx}
+
+\begin{warnbox}[Approximate or precise (Android 12+)]
+From Android 12 the user can grant only \textbf{approximate} location even if you asked for fine location.
+Always request both permissions, and make the app work when only coarse is granted.
+\end{warnbox}
+
+\subsection{FusedLocationProviderClient}
+The \textbf{Fused Location Provider} is the recommended API. It combines GPS, Wi-Fi and cell data and chooses the best
+source for the accuracy and battery budget you ask for.
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Method / constant} & \hc{Description} \\
+\midrule
+\code{getLastLocation()} & Last cached location; fast but can be \code{null} or old \\
+\rowcolor{RowAlt}
+\code{getCurrentLocation(priority, token)} & Requests one fresh location; good for ``where am I now'' \\
+\code{requestLocationUpdates(req, cb, looper)} & Continuous updates (tracking) \\
+\rowcolor{RowAlt}
+\code{removeLocationUpdates(cb)} & Stop updates; call in \code{onStop()} or \code{onPause()} \\
+\code{Priority.PRIORITY\_HIGH\_ACCURACY} & GPS; best accuracy, most battery \\
+\rowcolor{RowAlt}
+\code{Priority.PRIORITY\_BALANCED\_POWER\_ACCURACY} & Wi-Fi/cell; block-level accuracy \\
+\code{Priority.PRIORITY\_LOW\_POWER} & City-level; lowest battery \\
+\rowcolor{RowAlt}
+\code{Priority.PRIORITY\_PASSIVE} & Only receives locations requested by other apps \\
+\bottomrule
+\end{tabularx}
+
+\begin{warnbox}[LocationRequest.create() is deprecated]
+The old notes built requests with \code{LocationRequest.create()} and chained \code{setPriority()}, \code{setInterval()}
+and \code{setFastestInterval()}. All of these are deprecated. Use \code{LocationRequest.Builder(priority, intervalMillis)} and
+\code{setMinUpdateIntervalMillis()} instead. The priority constants moved from the \code{LocationRequest} class to the \code{Priority} class.
+\end{warnbox}
+
+\begin{lstlisting}[language=Java,caption={Continuous location updates with LocationRequest.Builder}]
+private FusedLocationProviderClient fused;
+private LocationCallback callback;
+
+private void startUpdates() {
+    fused = LocationServices.getFusedLocationProviderClient(this);
+
+    LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000L)
+            .setMinUpdateIntervalMillis(5_000L)     // never faster than 5 s
+            .build();
+
+    callback = new LocationCallback() {
+        @Override
+        public void onLocationResult(@NonNull LocationResult result) {
+            Location loc = result.getLastLocation();
+            if (loc != null) {
+                tvLocation.setText(loc.getLatitude() + ", " + loc.getLongitude());
+            }
+        }
+    };
+    // Permission must already be granted, otherwise this throws SecurityException
+    fused.requestLocationUpdates(request, callback, Looper.getMainLooper());
+}
+
+@Override protected void onStop() {
+    super.onStop();
+    if (fused != null && callback != null) fused.removeLocationUpdates(callback);
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=Kotlin,caption={Same request in Kotlin}]
+val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000L)
+    .setMinUpdateIntervalMillis(5_000L)
+    .build()
+\end{lstlisting}
+
+\begin{notebox}[Is location turned on?]
+Even with permission, the user may have switched the device location setting off.
+Use the \code{SettingsClient} with a \code{LocationSettingsRequest} to check and show the system ``turn on location'' dialog.
+In the emulator, set a fake position with \textit{Extended controls $\rightarrow$ Location}.
+\end{notebox}
+
+\subsection{Google Maps}
+A map is displayed with a \code{SupportMapFragment}. Call \code{getMapAsync()}; the callback
+\code{onMapReady()} then gives you the \code{GoogleMap} object to control.
+
+\begin{tabularx}{\textwidth}{@{}Y Y@{}}
+\toprule
+\hdr \hc{Task} & \hc{Code} \\
+\midrule
+Map type & \code{map.setMapType(}\allowbreak\code{GoogleMap.MAP\_TYPE\_NORMAL)}; also \code{\_SATELLITE}, \code{\_TERRAIN}, \code{\_HYBRID} \\
+\rowcolor{RowAlt}
+Blue ``my location'' dot & \code{map.setMyLocationEnabled(true)} (needs permission) \\
+Add a marker & \code{map.addMarker(}\allowbreak\code{new MarkerOptions().position(p).title(t))} \\
+\rowcolor{RowAlt}
+Move the camera & \code{map.animateCamera(}\allowbreak\code{CameraUpdateFactory.newLatLngZoom(p, 15f))} \\
+Remove markers & \code{map.clear()} \\
+\rowcolor{RowAlt}
+Long-press to drop a pin & \code{map.setOnMapLongClickListener(p -> ...)} \\
+Zoom buttons & \code{map.getUiSettings().}\allowbreak\code{setZoomControlsEnabled(true)} \\
+\bottomrule
+\end{tabularx}
+
+\begin{warnbox}[Geocoder changes in Android 13]
+\code{Geocoder.getFromLocation(lat, lng, n)} returning a \code{List} is deprecated from API 33 and blocks the thread.
+On API 33+ use the version with a \code{GeocodeListener} callback; on older versions call it from a background thread
+(Section~\ref{sec:bg}), never from the main thread.
+\end{warnbox}
+
+\subsection{Lab 6: Google Maps Showing Current Location}
+\textbf{Goal:} open a map, ask for location permission, then center the map on the user with a marker.
+
+\begin{lstlisting}[language=XML,caption={res/layout/activity\_maps.xml}]
+<androidx.fragment.app.FragmentContainerView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/map"
+    android:name="com.google.android.gms.maps.SupportMapFragment"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent" />
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={MapsActivity.java (Lab 6)}]
+public class MapsActivity extends AppCompatActivity implements OnMapReadyCallback {
+    private GoogleMap map;
+    private FusedLocationProviderClient fused;
+
+    private final ActivityResultLauncher<String[]> permissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),
+                grants -> {
+                    boolean fine = Boolean.TRUE.equals(grants.get(Manifest.permission.ACCESS_FINE_LOCATION));
+                    boolean coarse = Boolean.TRUE.equals(grants.get(Manifest.permission.ACCESS_COARSE_LOCATION));
+                    if (fine || coarse) showCurrentLocation();
+                    else Toast.makeText(this, "Location permission is needed", Toast.LENGTH_LONG).show();
+                });
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_maps);
+        fused = LocationServices.getFusedLocationProviderClient(this);
+
+        SupportMapFragment fragment =
+                (SupportMapFragment) getSupportFragmentManager().findFragmentById(R.id.map);
+        if (fragment != null) fragment.getMapAsync(this);
+    }
+
+    @Override
+    public void onMapReady(@NonNull GoogleMap googleMap) {
+        map = googleMap;
+        map.getUiSettings().setZoomControlsEnabled(true);
+
+        boolean fineOk = ContextCompat.checkSelfPermission(this,
+                Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean coarseOk = ContextCompat.checkSelfPermission(this,
+                Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (fineOk || coarseOk) showCurrentLocation();
+        else permissionLauncher.launch(new String[]{
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION});
+    }
+
+    @SuppressLint("MissingPermission")          // we checked before calling
+    private void showCurrentLocation() {
+        map.setMyLocationEnabled(true);
+        fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY,
+                                 new CancellationTokenSource().getToken())
+             .addOnSuccessListener(loc -> {
+                 if (loc == null) {
+                     Toast.makeText(this, "Location unavailable. Is GPS on?", Toast.LENGTH_LONG).show();
+                     return;
+                 }
+                 LatLng me = new LatLng(loc.getLatitude(), loc.getLongitude());
+                 map.addMarker(new MarkerOptions().position(me).title("You are here"));
+                 map.animateCamera(CameraUpdateFactory.newLatLngZoom(me, 15f));
+             });
+    }
+}
+\end{lstlisting}
+
+\begin{tipbox}[Lab checklist]
+(1)~Map appears (if grey, the API key or the system image is wrong). (2)~Permission dialog shows once.
+(3)~Marker appears at the emulator's set location. (4)~Denying permission does not crash the app.
+\end{tipbox}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Background Tasks}\label{sec:bg}
+% ============================================================
+Android draws the screen and handles touches on a single \textbf{main (UI) thread}. Network calls, database queries
+and heavy computing must run elsewhere, or the app freezes and Android may show an \emph{Application Not Responding} (ANR) dialog.
+Network access on the main thread throws \code{NetworkOnMainThreadException}.
+
+\subsection{Choosing the Right Tool}
+\begin{tabularx}{\textwidth}{@{}Y Y@{}}
+\toprule
+\hdr \hc{You need to\dots} & \hc{Use} \\
+\midrule
+Repeat a small UI update (seek bar, timer) & \code{Handler.postDelayed()} on the main looper \\
+\rowcolor{RowAlt}
+Run short work now, while the screen is open & \code{ExecutorService} (or Kotlin coroutines), then post the result to the UI \\
+Run work that must finish even if the app closes, or after reboot & \textbf{WorkManager} \\
+\rowcolor{RowAlt}
+Do user-visible ongoing work (music, navigation, recording) & \textbf{Foreground service} with a notification \\
+Fire at an exact clock time (alarm clock, calendar) & \code{AlarmManager} exact alarms (restricted; needs special permission) \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Handler and Runnable}
+\begin{lstlisting}[language=Java,caption={Periodic UI update with Handler}]
+private final Handler handler = new Handler(Looper.getMainLooper());
+private final Runnable updateTask = new Runnable() {
+    @Override public void run() {
+        tvClock.setText(new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date()));
+        handler.postDelayed(this, 1000);          // run again in 1 second
+    }
+};
+
+@Override protected void onResume() { super.onResume(); handler.post(updateTask); }
+@Override protected void onPause()  { super.onPause();  handler.removeCallbacks(updateTask); }
+\end{lstlisting}
+
+\subsection{AsyncTask (legacy, deprecated)}
+\begin{warnbox}[Deprecated since API 30]
+\code{AsyncTask} is deprecated since Android 11 (API 30) and should \textbf{not} be used in new code. It is kept in these
+notes only because the syllabus and many exams still ask about it. Inner-class tasks also leaked Activities
+and lost results on rotation. The old notes said it was ``removed''; it is deprecated, and may be removed in a future release.
+\end{warnbox}
+
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\hdr \hc{AsyncTask method} & \hc{Thread} & \hc{Purpose} \\
+\midrule
+\code{onPreExecute()} & UI & Prepare the UI (show a progress bar) \\
+\rowcolor{RowAlt}
+\code{doInBackground()} & Background & The long operation \\
+\code{publishProgress()} & Background & Report progress \\
+\rowcolor{RowAlt}
+\code{onProgressUpdate()} & UI & Update the progress bar or text \\
+\code{onPostExecute()} & UI & Use the result, update the UI \\
+\rowcolor{RowAlt}
+\code{onCancelled()} & UI & Handle cancellation \\
+\bottomrule
+\end{tabularx}
+
+\begin{lstlisting}[language=Java,caption={Legacy AsyncTask (for exams only)}]
+private class CountTask extends AsyncTask<Integer, Integer, String> {   // Params, Progress, Result
+    @Override protected void onPreExecute() { progressBar.setVisibility(View.VISIBLE); }
+
+    @Override protected String doInBackground(Integer... params) {
+        for (int i = 1; i <= params[0]; i++) {
+            try { Thread.sleep(200); } catch (InterruptedException ignored) { }
+            publishProgress(i * 100 / params[0]);
+        }
+        return "Finished";
+    }
+    @Override protected void onProgressUpdate(Integer... v) { progressBar.setProgress(v[0]); }
+    @Override protected void onPostExecute(String result)   { tvResult.setText(result); }
+}
+// new CountTask().execute(10);
+\end{lstlisting}
+
+\subsection{The Modern Replacement: Executor and Handler}
+\begin{lstlisting}[language=Java,caption={Same job with ExecutorService + Handler}]
+private final ExecutorService executor = Executors.newSingleThreadExecutor();
+private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+private void startCount(int total) {
+    progressBar.setVisibility(View.VISIBLE);                       // like onPreExecute
+    executor.execute(() -> {                                       // like doInBackground
+        for (int i = 1; i <= total; i++) {
+            try { Thread.sleep(200); } catch (InterruptedException e) { return; }
+            final int percent = i * 100 / total;
+            mainHandler.post(() -> progressBar.setProgress(percent));   // like onProgressUpdate
+        }
+        mainHandler.post(() -> tvResult.setText("Finished"));           // like onPostExecute
+    });
+}
+
+@Override protected void onDestroy() {
+    super.onDestroy();
+    executor.shutdownNow();
+}
+\end{lstlisting}
+
+\begin{tipbox}[Kotlin]
+In Kotlin, use \textbf{coroutines}: \code{lifecycleScope.launch \{ val r = withContext(Dispatchers.IO) \{ work() \}; show(r) \}}.
+The coroutine is cancelled automatically when the Activity is destroyed.
+\end{tipbox}
+
+\subsection{WorkManager (recommended for guaranteed work)}
+WorkManager runs \textbf{deferrable, guaranteed} background work: it survives app restarts and device reboots,
+and can wait for conditions such as ``connected to Wi-Fi'' or ``battery not low''. Typical uses: upload logs, sync data,
+compress images.
+
+\begin{lstlisting}[language={},caption={build.gradle (Module: app)}]
+implementation "androidx.work:work-runtime:2.12.0"   // Java; Kotlin: work-runtime-ktx
+\end{lstlisting}
+
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Concept} & \hc{Details} \\
+\midrule
+\code{Worker} & Class with \code{doWork()}; runs on a background thread \\
+\rowcolor{RowAlt}
+\code{OneTimeWorkRequest} & Run once \\
+\code{PeriodicWorkRequest} & Repeat; the minimum interval is \textbf{15 minutes} \\
+\rowcolor{RowAlt}
+\code{Result.success() / failure() / retry()} & Finished OK / failed for good / try again later with back-off \\
+\code{Constraints} & Network type, battery not low, charging, storage not low \\
+\rowcolor{RowAlt}
+\code{Data} & Small key-value input and output (limit about 10 KB) \\
+\code{enqueueUniqueWork}, \code{enqueueUniquePeriodicWork} & Prevent duplicate jobs \\
+\code{getWorkInfoByIdLiveData(id)} & Observe the state: \code{ENQUEUED}, \code{RUNNING}, \code{SUCCEEDED}, \dots \\
+\bottomrule
+\end{tabularx}
+
+\begin{lstlisting}[language=Java,caption={A Worker (note the required constructor)}]
+public class UploadWorker extends Worker {
+
+    public UploadWorker(@NonNull Context context, @NonNull WorkerParameters params) {
+        super(context, params);                 // required; missing in the old notes
+    }
+
+    @NonNull @Override
+    public Result doWork() {
+        String path = getInputData().getString("file_path");
+        try {
+            // ... upload the file here (we are already on a background thread) ...
+            Data out = new Data.Builder().putString("status", "uploaded " + path).build();
+            return Result.success(out);
+        } catch (Exception e) {
+            return Result.retry();              // WorkManager retries with back-off
+        }
+    }
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={Enqueue with constraints and observe the result}]
+Constraints constraints = new Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .setRequiresBatteryNotLow(true)
+        .build();
+
+Data input = new Data.Builder().putString("file_path", "/sdcard/report.pdf").build();
+
+OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(UploadWorker.class)
+        .setConstraints(constraints)
+        .setInputData(input)
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+        .build();
+
+WorkManager wm = WorkManager.getInstance(getApplicationContext());
+wm.enqueue(request);
+
+wm.getWorkInfoByIdLiveData(request.getId()).observe(this, info -> {
+    if (info != null && info.getState() == WorkInfo.State.SUCCEEDED) {
+        tvStatus.setText(info.getOutputData().getString("status"));
+    }
+});
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java,caption={Periodic work and chaining}]
+// Repeat about every 15 minutes (the system chooses the exact moment)
+PeriodicWorkRequest sync =
+        new PeriodicWorkRequest.Builder(SyncWorker.class, 15, TimeUnit.MINUTES).build();
+wm.enqueueUniquePeriodicWork("sync", ExistingPeriodicWorkPolicy.KEEP, sync);
+
+// Chain: compress, then upload
+wm.beginWith(new OneTimeWorkRequest.Builder(CompressWorker.class).build())
+  .then(new OneTimeWorkRequest.Builder(UploadWorker.class).build())
+  .enqueue();
+\end{lstlisting}
+
+\begin{examtip}
+\textbf{Service vs WorkManager:} a service runs \emph{now} and lives until stopped or killed; WorkManager is for
+work that can be \emph{deferred} but must be \emph{guaranteed}, survives reboot, and respects constraints.
+Use a foreground service only for ongoing, user-visible tasks.
+\end{examtip}
+
+\subsection{Foreground Services in Brief}\label{sec:fgs}
+A foreground service shows an ongoing notification and is much less likely to be killed. Newer Android versions made
+the rules stricter, and these points are often missing from older tutorials:
+
+\begin{itemize}
+  \item \textbf{Android 8 (API 26):} start it with \code{startForegroundService()} and call \code{startForeground()} within 5 seconds; a notification \emph{channel} is required.
+  \item \textbf{Android 13 (API 33):} notifications need the runtime permission \code{POST\_NOTIFICATIONS}. If it is denied the service still runs, but its notification is hidden from the drawer.
+  \item \textbf{Android 14 (API 34):} you must declare a \textbf{foreground service type} and the matching permission.
+\end{itemize}
+
+\begin{lstlisting}[language=XML,caption={Foreground service type for music playback (Android 14+)}]
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+<service
+    android:name=".PlayerService"
+    android:foregroundServiceType="mediaPlayback"
+    android:exported="false" />
+\end{lstlisting}
+
+Other common types are \code{location}, \code{camera}, \code{microphone} and \code{dataSync}, each with its own
+\code{FOREGROUND\_SERVICE\_*} permission. Services and Broadcast Receivers are covered in detail in the supplementary appendix.
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Permissions and Security}\label{sec:perm}
+% ============================================================
+\subsection{Permission Types}
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+\hdr \hc{Type} & \hc{Description} & \hc{Examples} \\
+\midrule
+Normal & Low risk; granted automatically at install & \code{INTERNET}, \code{VIBRATE}, \code{FOREGROUND\_SERVICE} \\
+\rowcolor{RowAlt}
+Dangerous (runtime) & Private data or hardware; the \textbf{user must approve at run time} & \code{CAMERA}, \code{ACCESS\_FINE\_LOCATION}, \code{RECORD\_AUDIO} \\
+Signature & Granted only to apps signed with the same certificate as the one that defines it & System-level permissions \\
+\rowcolor{RowAlt}
+Special & Needs a dedicated settings screen & \code{SYSTEM\_ALERT\_WINDOW}, exact alarms \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Permissions Used in This Module (updated)}
+\begin{tabularx}{\textwidth}{@{}l c Y@{}}
+\toprule
+\hdr \hc{Permission} & \hc{From API} & \hc{Notes} \\
+\midrule
+\code{CAMERA} & 23 & Runtime. Needed for CameraX; see the gotcha for the camera \emph{app} \\
+\rowcolor{RowAlt}
+\code{RECORD\_AUDIO} & 23 & Runtime. Microphone \\
+\code{ACCESS\_FINE\_LOCATION} / \code{COARSE} & 23 & Runtime. Request both; user may grant only approximate (API 31+) \\
+\rowcolor{RowAlt}
+\code{ACCESS\_BACKGROUND\_LOCATION} & 29 & Runtime, separate request; avoid unless essential \\
+\code{ACTIVITY\_RECOGNITION} & 29 & Runtime. Step counter and activity detection \\
+\rowcolor{RowAlt}
+\code{POST\_NOTIFICATIONS} & 33 & Runtime. Showing notifications (including foreground services) \\
+\code{READ\_MEDIA\_IMAGES / VIDEO / AUDIO} & 33 & Runtime. Replace \code{READ\_EXTERNAL\_STORAGE} for other apps' media on API 33+ \\
+\rowcolor{RowAlt}
+\code{READ\_MEDIA\_VISUAL\_USER\_SELECTED} & 34 & Lets the user pick \emph{some} photos only \\
+\code{READ\_EXTERNAL\_STORAGE} & -- & Only meaningful up to API 32 \\
+\rowcolor{RowAlt}
+\code{WRITE\_EXTERNAL\_STORAGE} & -- & No effect from API 29 (scoped storage); use \code{MediaStore} or app-specific folders \\
+\code{VIBRATE}, \code{INTERNET} & -- & Normal: no prompt \\
+\bottomrule
+\end{tabularx}
+
+\begin{warnbox}[Storage permissions changed twice]
+The old notes list \code{READ/WRITE\_EXTERNAL\_STORAGE} as the way to reach photos. In current Android:
+(1)~files in your \textbf{app-specific} folders need \emph{no} permission; (2)~saving your own photos to the gallery with
+\code{MediaStore} needs no permission on API 29+; (3)~to let the user choose existing photos, use the
+\textbf{Photo Picker}, which needs no permission at all; (4)~only apps that must browse all media request
+\code{READ\_MEDIA\_*} (API 33+).
+\end{warnbox}
+
+\begin{lstlisting}[language=Java,caption={Photo Picker: choose an image without any permission}]
+private final ActivityResultLauncher<PickVisualMediaRequest> picker =
+        registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), uri -> {
+            if (uri != null) imageView.setImageURI(uri);
+        });
+
+// on button click:
+picker.launch(new PickVisualMediaRequest.Builder()
+        .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+        .build());
+\end{lstlisting}
+
+\subsection{Requesting Runtime Permissions (Activity Result API)}
+\begin{warnbox}[onRequestPermissionsResult is the old way]
+The old notes called \code{requestPermissions()} and waited for a callback with request codes.
+The current approach registers a \textbf{launcher} using a contract: \code{RequestPermission} for one permission,
+\code{RequestMultiplePermissions} for several. Register the launcher \textbf{before} the Activity is started
+(as a field or in \code{onCreate}), never inside a click listener.
+\end{warnbox}
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={rectangle,rounded corners=3pt,draw=ModBlue,fill=ModBlue!10,minimum width=3.6cm,minimum height=0.75cm,font=\small,align=center},
+  good/.style={rectangle,rounded corners=3pt,draw=ModGreen,fill=ModGreen!14,minimum width=3.2cm,minimum height=0.75cm,font=\small\bfseries,align=center},
+  bad/.style={rectangle,rounded corners=3pt,draw=ModOrange,fill=ModOrange!14,minimum width=3.6cm,minimum height=0.75cm,font=\small,align=center},
+  dec/.style={diamond,aspect=2.6,draw=ModBlue,fill=white,font=\small,align=center,inner sep=1pt},
+  ar/.style={-{Stealth},thick,ModBlue},
+  lab/.style={font=\scriptsize\bfseries,ModBlue}]
+  \node[box] (tap) {User taps the feature};
+  \node[dec,below=0.7cm of tap] (have) {Already\\granted?};
+  \node[good,right=2.2cm of have] (use) {Use the feature};
+  \node[dec,below=0.8cm of have] (rat) {Show\\rationale?};
+  \node[box,right=2.2cm of rat] (why) {Explain why\\(dialog)};
+  \node[box,below=0.9cm of rat] (launch) {\code{launcher.launch(...)}};
+  \node[dec,below=0.8cm of launch] (res) {Granted?};
+  \node[bad,below=0.9cm of res] (deny) {Degrade gracefully;\\offer Settings link};
+  \node[good,right=2.2cm of res] (use2) {Use the feature};
+  \draw[ar] (tap)--(have);
+  \draw[ar] (have)--node[above,lab]{yes}(use);
+  \draw[ar] (have)--node[left,lab]{no}(rat);
+  \draw[ar] (rat)--node[above,lab]{yes}(why);
+  \draw[ar] (rat)--node[left,lab]{no}(launch);
+  \draw[ar] (why.south) |- (launch.east);
+  \draw[ar] (launch)--(res);
+  \draw[ar] (res)--node[left,lab]{no}(deny);
+  \draw[ar] (res)--node[above,lab]{yes}(use2);
+\end{tikzpicture}
+\end{center}
+
+\begin{lstlisting}[language=Java,caption={Single permission: check, rationale, request}]
+private final ActivityResultLauncher<String> cameraPermission =
+        registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+            if (granted) startCamera();
+            else showDeniedMessage();
+        });
+
+private void onCameraClicked() {
+    if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+            == PackageManager.PERMISSION_GRANTED) {
+        startCamera();
+    } else if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+        new AlertDialog.Builder(this)
+            .setTitle("Camera needed")
+            .setMessage("We use the camera only to scan your photo.")
+            .setPositiveButton("Continue", (d, w) ->
+                    cameraPermission.launch(Manifest.permission.CAMERA))
+            .setNegativeButton("Not now", null)
+            .show();
+    } else {
+        cameraPermission.launch(Manifest.permission.CAMERA);
+    }
+}
+
+private void openAppSettings() {               // for permanently denied permissions
+    Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                          Uri.fromParts("package", getPackageName(), null));
+    startActivity(i);
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=Kotlin,caption={Kotlin version}]
+private val cameraPermission =
+    registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startCamera() else showDeniedMessage()
+    }
+// cameraPermission.launch(Manifest.permission.CAMERA)
+\end{lstlisting}
+
+\begin{notebox}[Behaviour to know]
+\begin{itemize}
+  \item After the user denies a permission twice, the system stops showing the dialog; send them to Settings.
+  \item \textbf{One-time permissions} (Android 11+): for camera, microphone and location the user can choose \emph{Only this time}.
+  \item \textbf{Auto-reset} (Android 11+): permissions of apps not used for months are revoked automatically, so always re-check before use.
+  \item Request permissions \emph{in context}, when the user taps the feature, not at app start.
+\end{itemize}
+\end{notebox}
+
+\subsection{Security Best Practices}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\hdr \hc{Area} & \hc{Practice} \\
+\midrule
+Least privilege & Ask only for permissions you need; prefer Photo Picker and approximate location when enough \\
+\rowcolor{RowAlt}
+Sensitive data at rest & Do not store passwords in plain text. Use the \textbf{Android Keystore} (see below) \\
+Network & HTTPS only; \code{networkSecurityConfig} for pinning or debug exceptions; do not ship \code{usesCleartextTraffic="true"} \\
+\rowcolor{RowAlt}
+Backups & Set \code{android:allowBackup="false"} (or limit with \code{dataExtractionRules}) if the app stores sensitive data \\
+File sharing & Never expose raw \code{file://} paths; share with \code{FileProvider} \\
+\rowcolor{RowAlt}
+Components & Set \code{android:exported="false"} unless another app must reach the component \\
+API keys & Keep them out of source control (\code{local.properties}); \textbf{restrict} keys by package and SHA-1. A key inside an APK can still be extracted, so never put server secrets in the app \\
+\rowcolor{RowAlt}
+Code protection & Enable R8 (shrink, obfuscate) in release builds \\
+Input & Validate all input, including data from Intents and deep links \\
+\bottomrule
+\end{tabularx}
+
+\begin{warnbox}[EncryptedSharedPreferences is deprecated]
+The old notes recommend \code{EncryptedSharedPreferences} from the AndroidX Security Crypto library. That library
+was \textbf{deprecated in 2025} (its \code{EncryptedSharedPreferences}, \code{EncryptedFile} and \code{MasterKey} classes are all marked deprecated).
+It still works for existing apps, but for new code use the \textbf{Android Keystore} directly to protect keys,
+and store as little sensitive data on the device as possible (for example tokens that can expire).
+\end{warnbox}
+
+\begin{lstlisting}[language=Java,caption={Encrypting a value with an Android Keystore AES key}]
+// 1. Create a key that never leaves secure hardware
+KeyGenerator kg = KeyGenerator.getInstance(
+        KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+kg.init(new KeyGenParameterSpec.Builder("my_key",
+            KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+        .setKeySize(256)
+        .build());
+SecretKey key = kg.generateKey();
+
+// 2. Encrypt. Store BOTH the iv and the cipher text (for example in SharedPreferences)
+Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+cipher.init(Cipher.ENCRYPT_MODE, key);
+byte[] iv = cipher.getIV();
+byte[] cipherText = cipher.doFinal("secret token".getBytes(StandardCharsets.UTF_8));
+// Decrypt later with Cipher.DECRYPT_MODE and new GCMParameterSpec(128, iv)
+\end{lstlisting}
+
+\begin{lstlisting}[language=XML,caption={Hardening the manifest}]
+<application
+    android:allowBackup="false"
+    android:usesCleartextTraffic="false"
+    android:networkSecurityConfig="@xml/network_security_config"
+    ... >
+\end{lstlisting}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Key Concepts Summary}
+% ============================================================
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\hdr \hc{Feature} & \hc{Key class / API} & \hc{Remember} \\
+\midrule
+Audio & \code{MediaPlayer} & \code{create()} is prepared; \code{release()} in \code{onDestroy()} \\
+\rowcolor{RowAlt}
+Video & \code{VideoView} + \code{MediaController} & Simple widget for video \\
+Audio focus & \code{AudioFocusRequest} & Handle gain, loss, transient loss, duck \\
+\rowcolor{RowAlt}
+Camera (simple) & \code{TakePicture} contract + \code{FileProvider} & Replaces \code{startActivityForResult} \\
+Camera (custom) & CameraX & \code{Preview} + \code{ImageCapture}, bound to lifecycle \\
+\rowcolor{RowAlt}
+Sensors & \code{SensorManager}, \code{SensorEventListener} & Register in \code{onResume}, unregister in \code{onPause} \\
+Gyroscope & \code{TYPE\_GYROSCOPE} & rad/s; integrate over time; drifts \\
+\rowcolor{RowAlt}
+Step counter & \code{TYPE\_STEP\_COUNTER} & Needs \code{ACTIVITY\_RECOGNITION} on API 29+ \\
+Location & \code{FusedLocationProviderClient} & \code{LocationRequest.Builder}; stop updates in \code{onStop} \\
+\rowcolor{RowAlt}
+Maps & \code{SupportMapFragment}, \code{GoogleMap} & API key, \code{getMapAsync()}, \code{onMapReady()} \\
+Short background work & \code{Executor} + \code{Handler} & \code{AsyncTask} is deprecated \\
+\rowcolor{RowAlt}
+Guaranteed background work & WorkManager & \code{Worker}, constraints, retry, periodic $\ge$ 15 min \\
+Permissions & \code{RequestPermission} contract & Check, rationale, request, handle denial \\
+\rowcolor{RowAlt}
+Secure storage & Android Keystore & Security Crypto library is deprecated \\
+\bottomrule
+\end{tabularx}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Development Best Practices}
+% ============================================================
+\begin{enumerate}
+  \item Release hardware (\code{MediaPlayer}, sensors, location updates, camera) as soon as the screen is not visible.
+  \item Never block the main thread; hand slow work to an executor, coroutine or WorkManager.
+  \item Check that each feature exists (a non-null sensor, or \code{hasSystemFeature()}) and degrade gracefully.
+  \item Ask for permissions in context, explain why, and keep the app useful when the user says no.
+  \item Choose the lowest location accuracy and slowest sensor rate that does the job; they save battery.
+  \item Prefer system pickers and contracts (Photo Picker, \code{TakePicture}) to broad permissions.
+  \item Never commit API keys; restrict them in the cloud console.
+  \item Test on a real device for sensors, camera and GPS, and on the emulator for different API levels and permission states.
+\end{enumerate}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Common Interview and Exam Questions}
+% ============================================================
+\begin{enumerate}
+  \item How do you play audio in Android? Name the class and the methods to start, pause and release it.
+  \item Differentiate \code{MediaPlayer} and \code{VideoView}.
+  \item What is audio focus and why is it needed?
+  \item What are the two ways to capture a photo? When is CameraX preferable to an Intent?
+  \item Why is a \code{FileProvider} needed for camera photos?
+  \item List the types of sensors in Android. How do you read the accelerometer? How do you detect a shake?
+  \item How does a gyroscope differ from an accelerometer?
+  \item Why must a sensor listener be unregistered in \code{onPause()}?
+  \item Which API is recommended to get the device location? What are the location priorities?
+  \item What replaced \code{LocationRequest.create()}?
+  \item Explain the steps to show Google Maps in an app (API key, fragment, \code{onMapReady}).
+  \item Why can't network calls run on the main thread? Name the alternatives to \code{AsyncTask}.
+  \item Explain the \code{AsyncTask} callbacks and which thread each runs on.
+  \item What is WorkManager? Compare it with a Service.
+  \item Explain normal vs dangerous permissions and the runtime permission flow.
+  \item How does the Photo Picker remove the need for storage permissions?
+\end{enumerate}
+
+\begin{tabularx}{\textwidth}{@{}Y Y@{}}
+\toprule
+\hdr \hc{Question} & \hc{Key points} \\
+\midrule
+Audio playback & \code{MediaPlayer.create()} + \code{start()}/\code{pause()}; \code{release()} in \code{onDestroy()} \\
+\rowcolor{RowAlt}
+Camera approaches & Intent/contract: simple, no lifecycle; CameraX: custom UI, lifecycle-aware, consistent across devices \\
+Shake detection & Magnitude of acceleration in g; compare with a threshold; minimum gap between events \\
+\rowcolor{RowAlt}
+Fused vs raw GPS & Fused combines GPS, Wi-Fi and cell: faster fix, better battery, one consistent API \\
+Location providers & GPS (outdoors, precise), Network (indoors, fast), Fused (combines both) \\
+\rowcolor{RowAlt}
+Background work & Executor/coroutine (now), WorkManager (deferrable, guaranteed), Handler (periodic UI) \\
+Service vs WorkManager & Service: immediate, runs until stopped; WorkManager: deferred, survives reboot, constraint-aware \\
+\rowcolor{RowAlt}
+Runtime permissions & \code{checkSelfPermission} $\rightarrow$ rationale $\rightarrow$ launcher request $\rightarrow$ handle result \\
+\bottomrule
+\end{tabularx}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Practice Exercises (Labs 6--9 and related)}
+% ============================================================
+\subsection*{Exercise 1: Media player (Syllabus Lab 8)}
+\begin{itemize}
+  \item Play, pause, stop and seek an audio file; show elapsed and total time.
+  \item Add audio focus handling and test it by playing another audio app.
+  \item Extend: a playlist of three tracks with Next and Previous buttons, or play a video with \code{VideoView}.
+\end{itemize}
+
+\subsection*{Exercise 2: Camera (Syllabus Lab 7)}
+\begin{itemize}
+  \item Capture a photo with the \code{TakePicture} contract and show it in an \code{ImageView}.
+  \item Extend: build a CameraX preview with a capture button and a front/back switch; save to \code{Pictures/MyApp}.
+  \item Add the Photo Picker to choose an existing image.
+\end{itemize}
+
+\subsection*{Exercise 3: Sensors (Syllabus Lab 9)}
+\begin{itemize}
+  \item Detect a shake, count shakes and vibrate; make sensitivity adjustable.
+  \item Show the gyroscope's rotation about Z in degrees; add a Reset button to zero the angle.
+  \item Extend: a step counter that asks for \code{ACTIVITY\_RECOGNITION} and shows ``steps this session''.
+\end{itemize}
+
+\subsection*{Exercise 4: Location and Maps (Syllabus Lab 6)}
+\begin{itemize}
+  \item Show the current location on a map with a marker.
+  \item Extend: track location every 10 seconds, draw a \code{Polyline} of the path, and stop updates in \code{onStop()}.
+  \item Long-press the map to drop a marker and show the address with \code{Geocoder} (off the main thread).
+\end{itemize}
+
+\subsection*{Exercise 5: Background upload with WorkManager}
+\begin{itemize}
+  \item Write a \code{Worker} that simulates an upload with \code{Thread.sleep}.
+  \item Require a network connection; show the \code{WorkInfo} state in a \code{TextView}.
+  \item Return \code{Result.retry()} for the first attempt and observe the back-off in Logcat.
+\end{itemize}
+
+\subsection*{Exercise 6: Permission flow}
+\begin{itemize}
+  \item A screen with two buttons (Camera, Location) that follow the full flow: check, rationale, request, denied message.
+  \item Test every path: allow, deny once, deny twice, and ``Only this time''.
+  \item Add a button that opens the app's settings page.
+\end{itemize}
+
+% ============================================================
+\Needspace{9\baselineskip}
+\section{Additional Resources}
+% ============================================================
+\begin{itemize}\raggedright
+  \item Media: \url{https://developer.android.com/media}
+  \item Camera and CameraX: \url{https://developer.android.com/media/camera/camerax}
+  \item Sensors overview: \url{https://developer.android.com/develop/sensors-and-location/sensors/sensors_overview}
+  \item Location: \url{https://developer.android.com/develop/sensors-and-location/location}
+  \item Maps SDK for Android: \url{https://developers.google.com/maps/documentation/android-sdk}
+  \item Background work guide: \url{https://developer.android.com/develop/background-work/background-tasks}
+  \item WorkManager: \url{https://developer.android.com/develop/background-work/background-tasks/persistent}
+  \item Permissions: \url{https://developer.android.com/guide/topics/permissions/overview}
+  \item Photo Picker: \url{https://developer.android.com/training/data-storage/shared/photopicker}
+  \item App security best practices: \url{https://developer.android.com/privacy-and-security/security-tips}
+\end{itemize}
+
+\end{document}
