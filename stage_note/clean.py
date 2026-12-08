@@ -7,11 +7,16 @@ Usage:
   ./clean.py init 3sem                  create messy/<code>/ + clean/<code>/ skeleton
   ./clean.py status 3sem                show counts per stage
   ./clean.py clean 3sem [--apply]       rename+move messy/<code>/*.pdf → clean/<code>/
-  ./clean.py publish 3sem [--apply]     copy clean/<code>/*.pdf → static/notes/<sem>/<code>/
+  ./clean.py publish 3sem [--apply] [--move] [--overwrite]
+                                        copy clean/<code>/*.pdf → static/notes/<sem>/<code>/
   ./clean.py publish 3sem --apply --move   …and delete from clean/ afterwards
+  ./clean.py publish 3sem --apply --overwrite   …and replace existing files in static/
   ./clean.py all 3sem [--apply]         clean + publish in one go
 
 Dry-run is the default; pass --apply to actually do it.
+
+publish is additive by default: existing files in static/ are skipped, never
+replaced. Pass --overwrite to replace them. Nothing else in static/ is touched.
 """
 import argparse
 import re
@@ -166,13 +171,13 @@ def cmd_clean(cfg, sem, apply):
         print("(dry-run — re-run with --apply)")
 
 
-def cmd_publish(cfg, sem, apply, move):
+def cmd_publish(cfg, sem, apply, move, overwrite=False):
     p = paths_for(cfg, sem)
     if not p["clean"].exists():
         print(f"no clean dir: {p['clean']}")
         return
 
-    placed = skipped = 0
+    placed = replaced = skipped = 0
     verb_base = "MOVE" if move else "COPY"
     for code in p["subjects"]:
         src_dir = p["clean"] / code
@@ -181,23 +186,28 @@ def cmd_publish(cfg, sem, apply, move):
         dst_dir = p["publish"] / code
         for pdf in sorted(src_dir.glob("*.pdf")):
             dest = dst_dir / pdf.name
-            if dest.exists():
+            exists = dest.exists()
+            if exists and not overwrite:
                 print(f"  == exists, skipping: {dest}")
                 skipped += 1
                 continue
-            action = verb_base if apply else f"WOULD {verb_base}"
-            print(f"  {action:10s} {pdf.relative_to(STAGE_ROOT)}  ->  {dest}")
+            tag = "REPLACE" if exists else verb_base
+            action = tag if apply else f"WOULD {tag}"
+            print(f"  {action:14s} {pdf.relative_to(STAGE_ROOT)}  ->  {dest}")
             if apply:
                 dst_dir.mkdir(parents=True, exist_ok=True)
                 if move:
                     shutil.move(str(pdf), str(dest))
                 else:
                     shutil.copy2(str(pdf), str(dest))
-            placed += 1
+            if exists:
+                replaced += 1
+            else:
+                placed += 1
 
     verb = "published" if apply else "would publish"
-    print(f"\n{placed} {verb}, {skipped} skipped")
-    if not apply and placed:
+    print(f"\n{placed} {verb}, {replaced} replaced, {skipped} skipped")
+    if not apply and (placed or replaced):
         print("(dry-run — re-run with --apply)")
 
 
@@ -227,6 +237,8 @@ def main():
         if name == "publish":
             sp.add_argument("--move", action="store_true",
                             help="remove from clean/ after publishing")
+            sp.add_argument("--overwrite", action="store_true",
+                            help="replace existing files in static/ (default: skip them)")
 
     args = ap.parse_args()
     cfg = load_config()
@@ -235,7 +247,8 @@ def main():
     elif args.cmd == "init":    cmd_init(cfg, args.semester)
     elif args.cmd == "status":  cmd_status(cfg, args.semester)
     elif args.cmd == "clean":   cmd_clean(cfg, args.semester, args.apply)
-    elif args.cmd == "publish": cmd_publish(cfg, args.semester, args.apply, args.move)
+    elif args.cmd == "publish": cmd_publish(cfg, args.semester, args.apply,
+                                            args.move, args.overwrite)
     elif args.cmd == "all":     cmd_all(cfg, args.semester, args.apply)
 
 
