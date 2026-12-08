@@ -1,0 +1,161 @@
+# Introduction to Operating System: LaTeX Study Notes
+
+Course: **DCSE250042**, NIELIT Deemed to be University (B.Sc. Computer Science, Semester 3, 2025 draft syllabus).
+
+## 1. Goal
+
+Rebuild the old OS study-material PDFs as clean, printable LaTeX notes, **one module at a time**.
+The notes should:
+
+- follow the **official syllabus numbering and topics**;
+- **fix the errors** found in the old notes (see section 9);
+- cover **every syllabus topic**, including the ones the old notes skipped;
+- tag anything outside the syllabus as **supplementary**;
+- contain **solved answers** for every numerical and an answer key for every MCQ;
+- compile with one command: `./run.sh <module>` or `./run.sh all`.
+
+## 2. Folder layout
+
+```
+os/latex/
+  README.md        <- this file
+  run.sh           <- build script
+  package.sh       <- copies finished PDFs into ./modules (optionally zips them)
+  preamble.tex     <- shared style: packages, colours, code style, callouts, diagram and Gantt helpers
+  module1.tex      <- one file per module
+  module2.tex ...
+  assets/          <- images, if any are ever needed (diagrams are drawn in TikZ, so usually empty)
+  output/          <- generated PDFs and build files (safe to delete)
+```
+
+## 3. Building
+
+```bash
+chmod +x run.sh package.sh   # once
+./run.sh module1             # one module (".tex" optional)
+./run.sh module1 module3     # several modules
+./run.sh all                 # every module*.tex
+./run.sh clean               # remove aux files from output/, keep PDFs
+./package.sh all --zip       # collect PDFs into ./modules
+```
+
+PDFs are written to `output/`. On failure the script prints the last 25 lines of `output/<name>.build.log`.
+
+Debian/Ubuntu packages needed (`pgfgantt` lives in `texlive-pictures`):
+
+```bash
+sudo apt install latexmk texlive-latex-extra texlive-pictures texlive-fonts-recommended
+```
+
+Packages used by the preamble: `tikz` (+ libraries), `pgfgantt`, `tcolorbox`, `listings`, `tabularx`, `longtable`,
+`multirow`, `booktabs`, `enumitem`, `titlesec`, `tocloft`, `needspace`, `fancyhdr`, `caption`, `float`,
+`amsmath`, `hyperref`, `lmodern`, `microtype`.
+
+## 4. Workflow
+
+1. Compare the old PDF with the syllabus; list gaps, wrong numbers and wrong examples.
+2. Rewrite the module in LaTeX in syllabus order, recomputing every numerical from scratch.
+3. Draw diagrams in TikZ (structure) or `pgfgantt` (timelines). No ASCII art, no screenshots.
+4. Compile, then check the rendered pages: tables, figures, header, no overfull boxes.
+5. Tick the module off in section 5.
+
+## 5. Module plan (syllabus numbering)
+
+| File | Syllabus module | Status | Main work |
+|---|---|---|---|
+| `module1.tex` | 1. Introduction | Draft ready | Corrected multiprogramming example (34 ms, 76.5\%), Gantt charts, priority-inversion charts, solved numericals |
+| `module2.tex` | 2. Operating System Structures | To do | Services, system calls, system programs, microkernel, client-server; layered, VM and boot tagged supplementary; fix Linux/UEFI/parameter-passing statements |
+| `module3.tex` | 3. Process Management | To do | **Largely rewritten**: add threading models (many-to-one, one-to-many, many-to-many), redo SRTF and Round Robin examples, redraw state diagram, move page replacement to Module 4 |
+| `module4.tex` | 4. Memory Management | To do | Add address binding; fix Optimal (7 faults), best-fit wording, page-table sizes, demand-paging remarks |
+| `module5.tex` | 5. File, I/O, Device Management and Security | To do | Add file servers, device drivers and the I/O stack, policy enforcement; fix contiguous-allocation and Bell-LaPadula examples |
+
+Syllabus topics per module are in `IntrotoOs.pdf` (the course outline).
+
+## 6. Conventions
+
+**Structure**
+- Every module file starts with `\documentclass[11pt,a4paper]{article}`, then `\input{preamble}`,
+  then `\begin{document}`, `\moduletitle{N}{Title}{topics}`, `\tableofcontents`.
+- `\moduletitle` makes sections number as `N.1`, `N.2`, ...
+- Section pattern: concepts with worked examples, comparison/key-concepts tables, quick revision, practice questions,
+  **answers and worked solutions**, references.
+
+**Styling (all in `preamble.tex`)**
+- Table header: `\hdr \hc{Col 1} & \hc{Col 2} \\`. Wrap **every** header cell in `\hc{}`. Use `\rowcolor{RowAlt}` on alternate rows.
+- Callouts: `notebox`, `tipbox`, `warnbox` (common mistakes), `examtip` (likely exam questions),
+  `suppbox` (supplementary material).
+- **Supplementary tag:** anything not in the syllabus gets `\supptag` in its heading
+  (`\section{Batch Systems \supptag}`) or sits inside a `suppbox`.
+- Code: `lstlisting` with `language=C`, `bash` or `Pseudo`. Inline code: `\code{...}` (escape underscores).
+- Multiple-choice: inside `enumerate`, use `\mcq{question}{a}{b}{c}{d}`.
+- Do not redefine built-in LaTeX commands.
+
+**Diagrams**
+- Boxes and arrows: TikZ with the styles `osbox`, `osboxg`, `osboxo`, `osboxr`, `osboxp`, `osarrow`, `osarrowd`, `oslabel`.
+- Timelines (CPU/I/O, scheduling Gantt charts): `pgfgantt` with the helpers
+  `\grow{name}`, `\gcpu{text}{start}{end}`, `\gio`, `\gidle`, `\gwait`, `\gcol{text}{start}{end}{colour}` and `\glegend`.
+  **A bar from slot `s` to slot `e` covers the interval `[s, e+1)`**, so a CPU burst from 0 to 5 ms is `{0}{4}`.
+  Title labels show the start of each slot. Always compare the chart against the worked numbers in the text.
+
+**Content rules**
+- Every worked example states its assumptions (single CPU, tie-breaking rule, units).
+- Recompute every number; never copy a result from the old PDFs.
+- Put "likely exam question" material in `examtip` boxes.
+
+## 7. How to continue
+
+1. Pick the next module from section 5.
+2. Copy `module1.tex` to `moduleN.tex`, keep the first lines and the structure, replace the content.
+3. Compile often: `./run.sh moduleN`.
+4. Check the PDF: header text, table headers white on blue, figures not cut off, no overfull tables.
+5. Tick the module off in section 5 and commit.
+
+Suggested `.gitignore`:
+
+```
+output/*
+!output/*.pdf
+```
+
+## 8. Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `File 'pgfgantt.sty' not found` | `sudo apt install texlive-pictures` |
+| `Command \xyz already defined` | You named a macro after a built-in one; rename it |
+| Missing `.sty` file | Install `texlive-latex-extra` (or the package named in the error) |
+| TOC empty or numbers wrong | Run again; `latexmk` normally handles repeat passes |
+| Gantt bar is one slot too long or short | Remember the bar covers `[start, end+1)`; end slot = last time unit minus 1 |
+| Build fails silently | Read `output/<name>.build.log` and `output/<name>.log` |
+
+## 9. Errata: what was wrong in the old PDFs
+
+**Module 1**
+- Multiprogramming example: with programs A (5/20/5), B (3/10/7), C (2/15/4) the sequential run takes 71 ms with
+  26 ms of CPU work (36.6\% utilisation, 45 ms idle). Multiprogrammed it takes 34 ms (76.5\%), not "about 36 ms and 100\%".
+- "The OS is the only software that touches hardware" was reworded (firmware and drivers).
+- Unsourced real-time numbers (airbag, robot, fly-by-wire timings) removed; "firm" real-time is now defined.
+
+**Module 2**
+- Linux is monolithic with loadable modules, not "hybrid".
+- UEFI loads the bootloader from the EFI System Partition, not the MBR; LILO is obsolete.
+- Linux passes syscall parameters in registers (block passing is the Solaris-style example).
+- Layered architecture, virtual machines and the boot process are not in the syllabus (tag supplementary).
+
+**Module 3**
+- SRTF example: P3 waits 15 ms and the average is 6.5 ms.
+- Round Robin, quantum 4: P1 finishes at 30, not 26; quantum 3 example: P3 finishes at 22.
+- systemd is not PID 2; the process state diagram was garbled; a page-replacement problem was in the wrong module.
+- Missing syllabus topic: multithreading models.
+
+**Module 4**
+- Optimal replacement for the reference string 1,2,3,4,1,2,5,1,2,3,4,5 with 3 frames gives **7** faults, not 8.
+- Best-fit leaves the smallest remaining hole; worst-fit leaves the largest.
+- A 64-bit address space with 4 KB pages and 4-byte entries needs 16 PB of page table, not 4 PB.
+- "p < 0.0001 is acceptable" is far too loose for demand paging (a 10\% slowdown needs p below about 2.5e-6 for the
+  textbook numbers).
+
+**Module 5**
+- Contiguous allocation of a 200 KB file in 4 KB blocks uses exactly 50 blocks: internal fragmentation is 0, and the rest of the hole stays free.
+- Bell-LaPadula example contradicted its own rule: a Secret subject may write to Secret and Top Secret, not downward.
+- Missing syllabus topics: file servers, device drivers and the I/O stack, policy enforcement.

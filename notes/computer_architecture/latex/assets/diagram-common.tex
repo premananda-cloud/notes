@@ -1,0 +1,21 @@
+% Common set-up for standalone diagrams (assets/fig-*.tex).
+% Usage in a diagram file:
+%   \documentclass[tikz,border=6pt]{standalone}
+%   \input{diagram-common}
+%   \begin{document} ... \end{document}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[table,dvipsnames]{xcolor}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc,fit,decorations.pathreplacing,backgrounds}
+\input{colors}
+
+% Reusable styles
+\tikzset{
+  >={Stealth[length=2.2mm]},
+  bit/.style={draw=ModBlue!70,fill=white,minimum size=6.5mm,inner sep=0pt,font=\ttfamily\large},
+  padbit/.style={bit,draw=black!35,fill=black!6,text=black!45},
+  lbl/.style={font=\small\color{black!75}},
+  grp/.style={draw=ModBlue,thick,rounded corners=2pt},
+  field/.style={draw=ModBlue,thick,minimum height=9mm,font=\ttfamily\large,inner sep=2pt},
+}

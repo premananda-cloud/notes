@@ -1,0 +1,34 @@
+% 4-bit two's complement "number wheel"
+\documentclass[tikz,border=6pt]{standalone}
+\input{diagram-common}
+\begin{document}
+\begin{tikzpicture}
+  \def\R{2.9}
+  % ring nodes: i = 0..15 clockwise from the top
+  \foreach \i/\bits/\val in {0/0000/0, 1/0001/1, 2/0010/2, 3/0011/3, 4/0100/4, 5/0101/5,
+      6/0110/6, 7/0111/7, 8/1000/{-8}, 9/1001/{-7}, 10/1010/{-6}, 11/1011/{-5},
+      12/1100/{-4}, 13/1101/{-3}, 14/1110/{-2}, 15/1111/{-1}} {
+    \pgfmathsetmacro{\a}{90-\i*22.5}
+    \ifnum\i<8
+      \node[circle,draw=ModBlue,fill=ModBlue!12,minimum size=8.2mm,inner sep=0pt,font=\small\bfseries]
+        (n\i) at (\a:\R) {$\val$};
+    \else
+      \node[circle,draw=ModOrange,fill=ModOrange!14,minimum size=8.2mm,inner sep=0pt,font=\small\bfseries]
+        (n\i) at (\a:\R) {$\val$};
+    \fi
+    \node[font=\ttfamily\footnotesize,text=black!75] at (\a:{\R+0.95}) {\bits};
+  }
+  % overflow boundary between +7 (i=7) and -8 (i=8): angle 90-7.5*22.5
+  \draw[ModRed,very thick,dashed] ({90-7.5*22.5}:{\R-0.9}) -- ({90-7.5*22.5}:{\R+1.55});
+  \node[ModRed,font=\footnotesize\bfseries,rotate=-78.75+180,anchor=south] at ({90-7.5*22.5}:{\R+2.05}) {};
+  \node[ModRed,font=\footnotesize\bfseries,anchor=north west,align=left] at (-0.2,-\R-1.55)
+       {overflow boundary\\$+7+1\to-8$};
+  % centre text
+  \node[align=center,font=\small] at (0,0) {\textbf{4-bit two's}\\\textbf{complement}\\[2pt]
+       \textcolor{ModBlue}{$\blacksquare$} non-negative\\
+       \textcolor{ModOrange}{$\blacksquare$} negative};
+  % clockwise arrow hint
+  \draw[->,black!50,thick] ({90-2.4*22.5}:{\R-0.8}) arc[start angle={90-2.4*22.5},end angle={90-4.6*22.5},radius={\R-0.8}];
+  \node[font=\scriptsize,text=black!60] at ({90-3.5*22.5}:{\R-1.2}) {$+1$};
+\end{tikzpicture}
+\end{document}

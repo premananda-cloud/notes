@@ -1,0 +1,31 @@
+% Worked example: 25.625 -> IEEE 754 single precision
+\documentclass[tikz,border=6pt]{standalone}
+\input{diagram-common}
+\begin{document}
+\begin{tikzpicture}
+  \tikzset{stepbox/.style={draw=ModBlue,fill=ModBlue!7,rounded corners=3pt,align=center,
+           minimum height=14mm,text width=33mm,font=\small,inner sep=3pt}}
+  \node[stepbox] (a) at (0,0)    {\textbf{1. Decimal}\\$25.625$};
+  \node[stepbox] (b) at (4.1,0)  {\textbf{2. Binary}\\$11001.101_2$\\{\scriptsize $25=11001,\ .625=.101$}};
+  \node[stepbox] (c) at (8.2,0)  {\textbf{3. Normalise}\\$1.1001101_2\times2^{4}$};
+  \node[stepbox] (d) at (12.3,0) {\textbf{4. Fields}\\$S=0$\\$E=4+127=131$};
+  \draw[->,thick] (a) -- (b);
+  \draw[->,thick] (b) -- (c);
+  \draw[->,thick] (c) -- (d);
+
+  % assembled word
+  \tikzset{
+    sgn/.style={field,fill=ModRed!14,minimum width=10mm},
+    exf/.style={field,fill=ModOrange!16,minimum width=34mm},
+    man/.style={field,fill=ModBlue!12,minimum width=88mm},
+  }
+  \node[sgn,anchor=west] (s) at (0,-2.7)  {0};
+  \node[exf,anchor=west] (e) at (s.east)  {10000011};
+  \node[man,anchor=west] (m) at (e.east)  {\footnotesize 1001101\,0000\,0000\,0000\,0000};
+  \node[font=\small,anchor=north] at (s.south) {sign};
+  \node[font=\small,anchor=north] at (e.south) {$131=10000011_2$};
+  \node[font=\small,anchor=north] at (m.south) {fraction: digits after the leading 1, padded to 23 bits};
+  \node[font=\normalsize,anchor=north] at (6.9,-4.3)
+     {Hex: \texttt{0100 0001 1100 1101 0000 0000 0000 0000} $=$ \texttt{0x41CD0000}};
+\end{tikzpicture}
+\end{document}
