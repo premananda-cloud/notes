@@ -64,7 +64,7 @@ Packages used by the preamble: `tikz` (+ libraries), `pgfgantt`, `tcolorbox`, `l
 | File | Syllabus module | Status | Main work |
 |---|---|---|---|
 | `module1.tex` | 1. Introduction | Draft ready | Corrected multiprogramming example (34 ms, 76.5\%), Gantt charts, priority-inversion charts, solved numericals |
-| `module2.tex` | 2. Operating System Structures | To do | Services, system calls, system programs, microkernel, client-server; layered, VM and boot tagged supplementary; fix Linux/UEFI/parameter-passing statements |
+| `module2.tex` | 2. Operating System Structures | Draft ready | Services, system calls (with C examples), system programs, monolithic baseline, microkernel, client-server; layered, hybrid, VM and boot tagged supplementary; solved syscall-count and IPC-cost numericals |
 | `module3.tex` | 3. Process Management | To do | **Largely rewritten**: add threading models (many-to-one, one-to-many, many-to-many), redo SRTF and Round Robin examples, redraw state diagram, move page replacement to Module 4 |
 | `module4.tex` | 4. Memory Management | To do | Add address binding; fix Optimal (7 faults), best-fit wording, page-table sizes, demand-paging remarks |
 | `module5.tex` | 5. File, I/O, Device Management and Security | To do | Add file servers, device drivers and the I/O stack, policy enforcement; fix contiguous-allocation and Bell-LaPadula examples |
@@ -137,10 +137,16 @@ output/*
 - Unsourced real-time numbers (airbag, robot, fly-by-wire timings) removed; "firm" real-time is now defined.
 
 **Module 2**
-- Linux is monolithic with loadable modules, not "hybrid".
+- Linux is monolithic with loadable modules, not "hybrid"; Windows NT and XNU are the hybrid examples.
 - UEFI loads the bootloader from the EFI System Partition, not the MBR; LILO is obsolete.
-- Linux passes syscall parameters in registers (block passing is the Solaris-style example).
-- Layered architecture, virtual machines and the boot process are not in the syllabus (tag supplementary).
+- Parameter passing: the old table was fine for Linux (registers when they suffice, a memory block otherwise).
+  An earlier version of this README wrongly called it an error; it was corrected.
+- `sleep()` is a library function (the system call is `nanosleep()`); the file-creation call is `open()` with `O_CREAT`
+  (`creat()` is the older form).
+- "Microkernel read = 6+ context switches" had no basis; it is replaced by a stated cost model with a solved example.
+- The THE layer list and "OS/2 is layered" were inaccurate and were removed; MS-DOS is described as having no protection.
+- Layered architecture, hybrid kernels, virtual machines and the boot process are not in the syllabus (tagged supplementary).
+  Monolithic design is kept untagged as the baseline against which the syllabus's microkernel is explained.
 
 **Module 3**
 - SRTF example: P3 waits 15 ms and the average is 6.5 ms.

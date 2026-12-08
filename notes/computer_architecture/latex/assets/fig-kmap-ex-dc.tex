@@ -1,0 +1,17 @@
+% F = sum m(1,3,7,11,15) + d(0,2,5) -> F = A'B' + CD
+\documentclass[tikz,border=6pt]{standalone}
+\input{diagram-common}
+\input{kmap}
+\begin{document}
+\begin{tikzpicture}
+  \kmapframe{4}{4}{00,01,11,10}{00,01,11,10}{$AB\backslash CD$}
+  \kgroup[0.07]{ModBlue}{0}{2}{3}{2}
+  \kgroup[0.17]{ModOrange}{0}{0}{0}{3}
+  \kmapmin{4}{0,1,3,2,4,5,7,6,12,13,15,14,8,9,11,10}
+  \kmapvals{4}{X,1,1,X, 0,X,1,0, 0,0,1,0, 0,0,1,0}
+  \node[font=\small,anchor=west,text=ModBlue,align=left] at (4.6,-0.7) {$\blacksquare$ column CD = 11: m3, m7, m15, m11\\\hspace{1.2em}$\Rightarrow CD$};
+  \node[font=\small,anchor=west,text=ModOrange,align=left] at (4.6,-1.8) {$\blacksquare$ top row (uses X at m0, m2): m0, m1, m3, m2\\\hspace{1.2em}$\Rightarrow \overline{A}\,\overline{B}$};
+  \node[font=\small\bfseries,anchor=west] at (4.6,-2.8) {$F = \overline{A}\,\overline{B} + CD$};
+  \node[font=\footnotesize,anchor=west,text=black!65] at (4.6,-3.4) {X at m5 is left as 0: no group needs it};
+\end{tikzpicture}
+\end{document}

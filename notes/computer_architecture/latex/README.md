@@ -70,7 +70,7 @@ Change a colour once in `assets/colors.tex` and both the notes and all diagrams 
 | File | Syllabus module | Status | Main work |
 |---|---|---|---|
 | `module1.tex` | 1. Data Representation and Basic Computer Arithmetic | Done | Added fractions, overflow rule, BCD/parity/Gray, rounding; fixed old errors; 6 diagrams |
-| `module2.tex` | 2. Digital Logic Circuits | To do | Gates, Boolean algebra, K-maps, adders/decoders/mux, flip-flops, registers/memory |
+| `module2.tex` | 2. Digital Logic Circuits | Done | Fixed 5 errors from old notes (NAND buffer, two wrong K-map answers, NAND-latch table); added characteristic tables, excitation/conversions, memory expansion; 19 diagrams |
 | `module3.tex` | 3. Register Transfer Language and Basic Computer | To do | RTL, bus/memory transfer, micro-operations, basic computer, instruction cycle, interrupts |
 | `module4.tex` | 4. Central Processing Unit | To do | Instruction formats, addressing, RISC/CISC, pipelining, Booth, restoring/non-restoring, FP/decimal |
 | `module5.tex` | 5. Input-Output Interface and Memory Organization | To do | Async transfer, interrupts, DMA, IOP, serial, memory hierarchy, cache, virtual memory |
@@ -83,13 +83,15 @@ likely exam questions (`examtip`), practice problems with answers, references.
 
 **Styling** (all in `preamble.tex`)
 - Table header: `\hdr \hc{A} & \hc{B} \\` (wrap *every* header cell in `\hc{}`); alternate rows `\rowcolor{RowAlt}`.
-- Table column specs: **no** `@{}` at the ends (it makes the coloured header bleed past the margin).
+- Table column specs: **no** `@{}` at the ends (it makes the coloured header bleed past the margin) and **no** `|` rules (they break up next to `\rowcolor`).
 - Tables and figures are placed with `[H]` (in place); no floating.
 - Callouts: `notebox`, `tipbox`, `warnbox`, `examtip` (title is the optional argument; commas are fine).
 - Listings: `style=work` for aligned arithmetic/tables of digits, `pycode`, `ccode`. Keep lines under ~80
   characters and plain ASCII. Short listings are kept on one page automatically.
 - Helpers: `\bin{101}`, `\oct{17}`, `\hex{1F}`, `\dec{25}`, `\bits{0110}`, `\code{...}`.
 - Do not name a TikZ style `step` (clashes with a built-in key).
+- Logic diagrams: `\input{diagram-common}` (loads the TikZ circuit library; styles `lg`, `blk`, `wire`, `dot`). K-maps: `\input{kmap}` and use `\kmapframe`, `\kgroup`, `\kcell`, `\kmapvals`.
+- Inside a TikZ node, `\\` must not be wrapped in an extra `{...}` group.
 
 **Content**
 - Mark anything outside the syllabus as *supplementary*.

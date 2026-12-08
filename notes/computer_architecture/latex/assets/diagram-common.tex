@@ -7,7 +7,7 @@
 \usepackage{lmodern}
 \usepackage[table,dvipsnames]{xcolor}
 \usepackage{amsmath,amssymb}
-\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc,fit,decorations.pathreplacing,backgrounds}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc,fit,decorations.pathreplacing,backgrounds,circuits.logic.US}
 \input{colors}
 
 % Reusable styles
@@ -18,4 +18,13 @@
   lbl/.style={font=\small\color{black!75}},
   grp/.style={draw=ModBlue,thick,rounded corners=2pt},
   field/.style={draw=ModBlue,thick,minimum height=9mm,font=\ttfamily\large,inner sep=2pt},
+}
+
+% ---- logic-diagram styles (Module 2 onwards) ----
+\tikzset{
+  lg/.style={draw=ModBlue,thick,fill=ModBlue!6,minimum size=10mm,logic gate inputs=nn},
+  blk/.style={draw=ModBlue,thick,fill=ModBlue!7,rounded corners=2pt,align=center,font=\small,inner sep=3pt},
+  wire/.style={thick,black!75},
+  dot/.style={circle,fill=black!75,inner sep=1.2pt},
+  sig/.style={font=\small},
 }

@@ -1,0 +1,27 @@
+% SR latches: NOR version (active-high inputs) and NAND version (active-low inputs)
+\documentclass[tikz,border=6pt]{standalone}
+\input{diagram-common}
+\begin{document}
+\begin{tikzpicture}
+  \newcommand{\latch}[5]{% x-offset, gate style, top input label, bottom input label, title
+    \begin{scope}[xshift=#1]
+      \node[lg,#2] (t) at (0,0)  {};
+      \node[lg,#2] (b) at (0,-2.3) {};
+      \draw[wire,<-] (t.input 1) -- ++(-1.3,0) node[left,sig]{#3};
+      \draw[wire,<-] (b.input 2) -- ++(-1.3,0) node[left,sig]{#4};
+      % outputs and cross-coupling
+      \draw[wire] (t.output) -- ++(1.3,0) coordinate (qt);
+      \draw[wire] (b.output) -- ++(1.3,0) coordinate (qb);
+      \draw[wire,->] (qt) -- ++(0.7,0) node[right,sig]{$Q$};
+      \draw[wire,->] (qb) -- ++(0.7,0) node[right,sig]{$\overline{Q}$};
+      \node[dot] (jt) at ($(t.output)+(0.65,0)$) {};
+      \node[dot] (jb) at ($(b.output)+(0.65,0)$) {};
+      % Q feeds the lower gate, Qbar feeds the upper gate (the wires cross once)
+      \draw[wire] (jt) -- ++(0,-1.0) -- (-0.95,-1.0) |- (b.input 1);
+      \draw[wire] (jb) -- ++(0,1.0)  -- (-0.6,-1.3) |- (t.input 2);
+      \node[font=\small\bfseries,text=ModBlue] at (0.5,-3.6) {#5};
+    \end{scope}}
+  \latch{0}{nor gate US}{$R$}{$S$}{NOR latch (active high)}
+  \latch{8.6cm}{nand gate US}{$\overline{S}$}{$\overline{R}$}{NAND latch (active low)}
+\end{tikzpicture}
+\end{document}

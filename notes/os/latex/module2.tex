@@ -1,0 +1,881 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+
+\begin{document}
+
+\moduletitle{2}{Operating System Structures}{%
+Operating system services $\cdot$ System calls $\cdot$ System programs $\cdot$
+Operating system architecture: monolithic, microkernel, client--server $\cdot$
+Supplementary: layered and hybrid kernels, virtual machines, system boot}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Operating System Services}
+% =====================================================================
+
+\subsection{Overview}
+An operating system provides an environment in which programs run, and it offers \textbf{services} to users
+(through the programs they run) and to the system itself. The services fall into two groups
+(Figure~\ref{fig:services}):
+\begin{itemize}
+\item \textbf{User-oriented services}: functions that are directly helpful to the user or the program.
+\item \textbf{System-oriented services}: functions that ensure the efficient and safe operation of the system as a whole.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{sv/.style={osbox,text width=2.0cm,inner sep=2pt,minimum height=1.1cm,font=\scriptsize}}
+  \node[osboxgr,minimum width=14.5cm] (app) at (0.3,4.3) {Users and application programs};
+  \node[font=\bfseries\small,text=ModBlue] at (-3.4,3.35) {User-oriented services};
+  \node[font=\bfseries\small,text=ModGreen] at (4.0,3.35) {System-oriented services};
+  \node[sv] at (-5.8,2.4) {User interface};
+  \node[sv] at (-3.4,2.4) {Program execution};
+  \node[sv] at (-1.0,2.4) {I/O operations};
+  \node[sv] at (-5.8,1.1) {File-system manipulation};
+  \node[sv] at (-3.4,1.1) {Communication};
+  \node[sv] at (-1.0,1.1) {Error detection};
+  \node[sv,osboxg] at (1.6,2.4) {Resource allocation};
+  \node[sv,osboxg] at (4.0,2.4) {Accounting};
+  \node[sv,osboxg] at (6.4,2.4) {Protection and security};
+  \node[osboxo,minimum width=14.5cm] (k) at (0.3,-0.4) {Operating system kernel $\cdot$ hardware};
+  \draw[osarrowd] (0.3,4.0) -- (0.3,3.7);
+  \draw[osarrowd] (0.3,0.4) -- (k.north);
+\end{tikzpicture}
+\caption{Services provided by an operating system.}\label{fig:services}
+\end{figure}
+
+\subsection{User-Oriented Services}
+
+\subsubsection{User interface (UI)}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Type} & \hc{Description} & \hc{Examples} \\
+Command-line interface (CLI) & The user types text commands, interpreted by a shell & bash, cmd, PowerShell \\
+\rowcolor{RowAlt}Graphical user interface (GUI) & Windows, icons, menus and a pointing device & Windows, macOS, GNOME \\
+Touch interface & Gestures on a touch screen & Android, iOS \\
+\rowcolor{RowAlt}Batch interface & Commands and directives placed in a file and executed in sequence & Shell scripts, batch files \\
+\end{tabularx}
+\end{center}
+
+\subsubsection{Program execution}
+The OS must load a program into memory and run it. When a user starts a program, the OS:
+\begin{enumerate}
+\item loads the program from disk into memory and allocates memory for it;
+\item creates a process and its process control block (PCB);
+\item sets up the initial stack and heap, and loads the shared libraries (DLLs or shared objects) it needs;
+\item transfers control to the program's entry point;
+\item handles termination, normal or abnormal, and reclaims the resources.
+\end{enumerate}
+
+\subsubsection{I/O operations}
+A running program may need file or device I/O. Users normally cannot control I/O devices directly, so the OS
+provides the means. When a program calls \code{printf()}, the OS validates the file descriptor, checks permissions,
+buffers the output and calls the appropriate device driver. The program never needs to know which display adapter
+or screen resolution is in use.
+
+\subsubsection{File-system manipulation}
+Programs need to read and write files and directories, create and delete them, search them, list their
+information and manage permissions. Typical UNIX/Linux system calls:
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y l}
+\hdr \hc{Operation} & \hc{Description} & \hc{System call} \\
+Create & Make a new file & \code{open()} with \code{O\_CREAT} (older: \code{creat()}) \\
+\rowcolor{RowAlt}Open & Prepare a file for access & \code{open()} \\
+Read & Get data from a file & \code{read()} \\
+\rowcolor{RowAlt}Write & Put data into a file & \code{write()} \\
+Close & Release the file & \code{close()} \\
+\rowcolor{RowAlt}Delete & Remove a directory entry (the file is freed when its link count is 0) & \code{unlink()} \\
+Rename & Change a file name & \code{rename()} \\
+\end{tabularx}
+\end{center}
+
+\subsubsection{Communication}
+Processes may need to exchange information, on the same computer or over a network. There are two models:
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Model} & \hc{How it works} & \hc{Properties} \\
+Shared memory & Processes map a common region of memory and read and write it & Fast (no kernel call per exchange); same computer only; processes must synchronise access \\
+\rowcolor{RowAlt}Message passing & Processes exchange messages through the kernel (pipes, message queues, sockets) & Easy to use and synchronise; works between computers over a network; slower per message \\
+\end{tabularx}
+\end{center}
+
+\subsubsection{Error detection}
+The OS must constantly detect and handle errors in the CPU, memory, I/O devices and user programs.
+\begin{itemize}
+\item \textbf{Hardware errors}: memory (parity or ECC) errors, disk read/write failure, power failure, a device that does not respond.
+\item \textbf{Software errors}: division by zero, illegal memory access (segmentation fault), stack overflow, a process using too much of a resource.
+\end{itemize}
+Typical OS actions: log the error, terminate the offending process, retry the operation, and notify the user or administrator.
+
+\subsection{System-Oriented Services}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Service} & \hc{Description} & \hc{Example} \\
+Resource allocation & Assign CPU, memory, files and devices to the processes that need them & CPU scheduling, memory paging \\
+\rowcolor{RowAlt}Accounting & Keep track of which users use how much of which resources & Billing, quotas, usage statistics \\
+Protection and security & Control access to resources; keep outsiders out & Passwords, file permissions \\
+\end{tabularx}
+\end{center}
+
+\begin{examtip}
+Questions often ask you to \emph{list and explain the services} of an OS. Give the two groups, name every service
+in each group, and attach one example to each. Do not confuse these \emph{services} (what the OS offers to
+programs and users) with the \emph{functions} of Module~1 (process, memory, file, I/O, security, networking management).
+\end{examtip}
+
+% =====================================================================
+\section{System Calls}
+% =====================================================================
+
+\subsection{Definition}
+A \textbf{system call} is the programming interface through which a user program requests a service from the
+operating system kernel. It is a controlled gateway from user mode into kernel mode: the program cannot jump
+into kernel code at will, it can only enter at the points the kernel provides.
+
+\subsection{API, Library and System Call}
+Programmers rarely issue system calls directly. They use an \textbf{application programming interface (API)}
+such as POSIX (UNIX/Linux/macOS), the Windows API or the Java API. The API function (for example in the C library)
+often \emph{wraps} one or more system calls.
+\begin{itemize}
+\item \textbf{Portability}: a program written against an API can be compiled for any system that supports it.
+\item \textbf{Simplicity}: the API hides low-level details (register numbers, trap instructions).
+\item The \textbf{run-time support} (the C library) provides a system-call interface that maps each API call to the
+  kernel's call number.
+\end{itemize}
+
+\subsection{System-Call Mechanism}
+Figure~\ref{fig:syscall} shows what happens when a program calls \code{printf()}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{w/.style={text width=8cm,align=center,minimum height=0.9cm}}
+  \node[osbox,w] (n1) at (0,6.2) {\textbf{User program} calls \code{printf("Hi")}};
+  \node[osbox,w] (n2) at (0,4.9) {\textbf{C library} formats and buffers the text,\\then calls \code{write(1, buf, 3)}};
+  \node[osbox,w] (n3) at (0,3.6) {\textbf{Library wrapper} puts the call number and\\arguments in registers, then executes a \textbf{trap}};
+  \draw[dashed,thick,ModRed] (-6.2,2.85) -- (6.2,2.85);
+  \node[oslabel,anchor=south west,text=ModGreen!60!black] at (-6.2,2.9) {user mode};
+  \node[oslabel,anchor=north west,text=ModRed] at (-6.2,2.8) {kernel mode};
+  \node[osboxo,w] (n4) at (0,1.9) {\textbf{Kernel} trap handler: checks the call number\\and arguments, looks up the system-call table,\\runs \code{sys\_write()}};
+  \node[osboxo,w] (n5) at (0,0.5) {\textbf{File system / device driver} $\rightarrow$ \textbf{hardware}};
+  \draw[osarrow] (n1) -- (n2); \draw[osarrow] (n2) -- (n3); \draw[osarrow] (n3) -- (n4); \draw[osarrow] (n4) -- (n5);
+  \draw[osarrow,ModGreen!60!black] (n5.east) -- ++(1.0,0) |- (n1.east);
+  \node[oslabel,align=left,anchor=west] at (5.15,3.6) {result returned,\\back to user\\mode};
+\end{tikzpicture}
+\caption{Path of a system call from \code{printf()} to the kernel and back.}\label{fig:syscall}
+\end{figure}
+
+\begin{enumerate}
+\item The program calls a library function (for example \code{printf}).
+\item The library prepares the \textbf{system-call number} and loads the arguments into registers.
+\item It executes a \textbf{trap} (software interrupt or a special instruction), switching the CPU to kernel mode and
+  jumping to a fixed kernel entry point.
+\item The kernel checks the arguments, uses the call number to find the right routine in the \textbf{system-call table},
+  and performs the work.
+\item The kernel returns the result, switches back to user mode, and the program continues after the call.
+\end{enumerate}
+
+\begin{suppbox}[Supplementary: how it looks on Linux x86-64]
+The call number goes in register \code{rax} and up to six arguments in \code{rdi, rsi, rdx, r10, r8, r9}; the
+\code{syscall} instruction enters the kernel, and the result comes back in \code{rax}. For example
+\code{write} is call number 1 and \code{exit} is 60. You can watch the calls a program makes with
+\code{strace ./program}; a \code{printf("Hello\textbackslash n")} ends up as a single
+\code{write(1, "Hello\textbackslash n", 6)}.
+\end{suppbox}
+
+\subsection{Types of System Calls}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Category} & \hc{UNIX / Linux} & \hc{Windows} \\
+Process control & \code{fork()}, \code{exec()}, \code{wait()}, \code{exit()}, \code{kill()} & \code{CreateProcess()}, \code{WaitForSingleObject()}, \code{ExitProcess()} \\
+\rowcolor{RowAlt}File management & \code{open()}, \code{read()}, \code{write()}, \code{close()}, \code{lseek()}, \code{unlink()} & \code{CreateFile()}, \code{ReadFile()}, \code{WriteFile()}, \code{CloseHandle()} \\
+Device management & \code{ioctl()}, \code{read()}, \code{write()} & \code{SetConsoleMode()}, \code{ReadConsole()}, \code{WriteConsole()} \\
+\rowcolor{RowAlt}Information maintenance & \code{getpid()}, \code{gettimeofday()}, \code{alarm()} & \code{GetCurrentProcessId()}, \code{GetSystemTime()}, \code{SetTimer()} \\
+Communication & \code{pipe()}, \code{shmget()}, \code{mmap()}, \code{socket()} & \code{CreatePipe()}, \code{CreateFileMapping()} \\
+\rowcolor{RowAlt}Protection & \code{chmod()}, \code{umask()}, \code{chown()} & \code{SetFileSecurity()} and related security-descriptor calls \\
+\end{tabularx}
+\end{center}
+
+\begin{notebox}[Careful]
+\code{sleep()} is a \emph{library} function; on Linux it ends up in the system call \code{nanosleep()}. Calls such as
+\code{read()} and \code{write()} serve both files and devices, because UNIX treats devices as files. A single
+call such as \code{getpid()} can be listed under process control or information maintenance; the categories are a
+convenient grouping, not a rigid rule.
+\end{notebox}
+
+\subsection{Passing Parameters to the Kernel}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{p/.style={osbox,minimum width=2.4cm,font=\footnotesize}}
+  % registers
+  \node[font=\bfseries\small] at (0,3.2) {(a) Registers};
+  \node[p] (r) at (0,2.1) {registers\\$x_1,x_2,\dots$};
+  \node[p,osboxo] (k1) at (0,0.5) {kernel};
+  \draw[osarrow] (r) -- (k1);
+  % block
+  \node[font=\bfseries\small] at (5.2,3.2) {(b) Block in memory};
+  \node[p] (rg) at (3.9,2.1) {one register\\holds address};
+  \node[p,osboxg] (bl) at (6.6,2.1) {memory block\\$x_1,x_2,x_3,\dots$};
+  \node[p,osboxo] (k2) at (5.2,0.5) {kernel};
+  \draw[osarrow] (rg) -- (bl);
+  \draw[osarrow] (rg) -- (k2);
+  \draw[osarrow,dashed] (k2) -- (bl);
+  % stack
+  \node[font=\bfseries\small] at (10.8,3.2) {(c) Stack};
+  \node[p] (st) at (10.8,2.1) {program pushes\\parameters};
+  \node[p,osboxo] (k3) at (10.8,0.5) {kernel pops them};
+  \draw[osarrow] (st) -- (k3);
+\end{tikzpicture}
+\caption{Three ways of passing parameters to a system call.}
+\end{figure}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Method} & \hc{Description} & \hc{Notes} \\
+Registers & Parameters are placed in CPU registers & Fastest, but the number of registers is limited \\
+\rowcolor{RowAlt}Block (table) & Parameters are stored in a block in memory; the \emph{address} of the block is passed in a register & Allows many or large parameters; used by Linux when a call has more parameters than free registers \\
+Stack & The program pushes parameters on the stack and the kernel pops them & Used on some architectures \\
+\end{tabularx}
+\end{center}
+
+\subsection{Examples in C}
+\textbf{Copying a file with system calls.}
+\begin{lstlisting}[language=C,caption={copy.c: a file copy built from system calls},captionpos=b]
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdio.h>
+
+int main(int argc, char *argv[]) {
+    if (argc != 3) { fprintf(stderr, "usage: %s src dst\n", argv[0]); return 1; }
+    int in  = open(argv[1], O_RDONLY);                           /* system call */
+    int out = open(argv[2], O_WRONLY | O_CREAT | O_TRUNC, 0644); /* system call */
+    if (in < 0 || out < 0) { perror("open"); return 1; }
+    char buf[4096];
+    ssize_t n;
+    while ((n = read(in, buf, sizeof buf)) > 0)                  /* system call */
+        write(out, buf, n);                                      /* system call */
+    close(in);
+    close(out);
+    return 0;
+}
+\end{lstlisting}
+
+\textbf{Creating a process.} \code{fork()} makes a child that is a copy of the parent; the child then replaces its
+program with \code{exec} while the parent waits.
+\begin{lstlisting}[language=C,caption={fork.c: fork, exec and wait},captionpos=b]
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/wait.h>
+
+int main(void) {
+    pid_t pid = fork();                          /* create a child process      */
+    if (pid < 0) { perror("fork"); return 1; }
+    if (pid == 0) {                              /* child: fork() returned 0    */
+        execlp("ls", "ls", "-l", (char *)NULL);  /* replace the child's program */
+        perror("execlp");                        /* reached only if exec failed */
+        _exit(1);
+    } else {                                     /* parent: fork() returned PID */
+        int status;
+        wait(&status);                           /* wait for the child to end   */
+        printf("child %d finished\n", (int)pid);
+    }
+    return 0;
+}
+\end{lstlisting}
+Both programs compile with \code{gcc file.c -o file}. The copy program is analysed numerically in
+Section~\ref{sec:solutions2}.
+
+\subsection{System Call vs.\ Library Call vs.\ Shell Command}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l l Y}
+\hdr \hc{Type} & \hc{Example} & \hc{Description} \\
+System call & \code{read()}, \code{write()} & A direct request to the kernel; switches to kernel mode on every call \\
+\rowcolor{RowAlt}Library call & \code{fread()}, \code{printf()} & Ordinary user-mode function; usually adds buffering and calls system calls only when needed \\
+Shell command & \code{ls}, \code{cat} & A system program run from the shell; it makes system calls internally \\
+\end{tabularx}
+\end{center}
+Because every system call costs a mode switch, library functions such as \code{fread()} collect data in a buffer and
+call \code{read()} only once per buffer, which greatly reduces the number of system calls.
+
+% =====================================================================
+\section{System Programs}
+% =====================================================================
+
+\subsection{Definition}
+\textbf{System programs} (system utilities) provide a convenient environment for program development and execution.
+They are \textbf{not part of the kernel}; they run in user mode and do their work by making system calls.
+Some are simple interfaces to system calls; others are considerably more complex.
+
+\begin{notebox}[Where they sit]
+Most users see the operating system through system programs, not through system calls. A command such as
+\code{ls} is a system program; \code{open()} and \code{read()}, which \code{ls} uses, are system calls.
+\end{notebox}
+
+\subsection{Categories of System Programs}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Category} & \hc{Purpose} & \hc{Examples (Linux)} \\
+File management & Create, delete, copy, rename, list and set permissions on files and directories & \code{ls}, \code{cp}, \code{mv}, \code{rm}, \code{mkdir}, \code{chmod} \\
+\rowcolor{RowAlt}Status information & Report date, time, disk space, users, processes, system load & \code{date}, \code{df}, \code{du}, \code{who}, \code{ps}, \code{top} \\
+File modification & Create and edit file contents; search and transform text & \code{vi}, \code{nano}, \code{grep}, \code{sed} \\
+\rowcolor{RowAlt}Programming-language support & Compilers, assemblers, linkers, debuggers, build tools & \code{gcc}, \code{ld}, \code{gdb}, \code{make} \\
+Program loading and execution & Load programs into memory and run them; debug them & Loader, \code{gdb} \\
+\rowcolor{RowAlt}Communications & Create connections among processes, users and computers & \code{ssh}, \code{scp}, \code{ping}, \code{mail} \\
+Background services (daemons) & Run continuously from boot or on demand & \code{cron}, \code{sshd}, print spooler, \code{systemd} services \\
+\end{tabularx}
+\end{center}
+
+\subsection{The Command Interpreter (Shell)}
+The \textbf{command interpreter}, or \textbf{shell}, is the system program that reads the user's commands and
+executes them. Many commands are implemented as separate programs: the shell simply runs them (typically with
+\code{fork()}, \code{exec()} and \code{wait()}, as in the example above). Common shells are bash, zsh and
+PowerShell. A graphical desktop plays the same role for GUI users.
+\begin{lstlisting}[language=bash,caption={Some system programs in action},captionpos=b]
+ls -la            # list directory contents (uses open/read/stat system calls)
+cp a.txt b.txt    # copy a file
+ps aux            # list running processes
+df -h             # free disk space
+du -sh *          # disk usage per item
+gcc prog.c -o prog && ./prog   # compile, then run
+\end{lstlisting}
+
+\subsection{System Programs vs.\ System Calls}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Aspect} & \hc{System programs} & \hc{System calls} \\
+Where they run & User mode & Entry into kernel mode \\
+\rowcolor{RowAlt}Purpose & Perform useful tasks for users (list files, compile, edit) & Request the kernel's services \\
+Who uses them & Users, scripts & Programs, including system programs \\
+\rowcolor{RowAlt}Form & Separate executable files on disk & The kernel's interface (a numbered table of entry points) \\
+Examples & \code{ls}, \code{cp}, \code{gcc} & \code{open()}, \code{read()}, \code{fork()} \\
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{Operating System Architecture}
+% =====================================================================
+
+The \textbf{architecture} (structure) of an OS describes how its components are organised and how they
+interact. It affects performance, reliability, security and ease of change. This section covers the monolithic
+design as the baseline, then the \textbf{microkernel} and \textbf{client--server} architectures named in the syllabus.
+
+\subsection{Monolithic Architecture}
+\textbf{Structure.} The whole OS (process management, memory management, file systems, device drivers,
+networking) runs as a \emph{single program in kernel mode}. Components call each other directly as ordinary
+functions inside one address space.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[osboxgr,minimum width=11cm] (u) at (0,5.2) {User space: applications, shell, libraries};
+  \node[font=\footnotesize,text=ModBlue] at (0,4.45) {system-call interface};
+  \draw[osarrowd] (0,4.8) -- (0,4.2);
+  \node[draw=ModBlue,rounded corners=3pt,minimum width=11cm,minimum height=3.1cm,fill=ModBlue!4] (K) at (0,2.5) {};
+  \node[font=\bfseries\small,text=ModBlue,anchor=north west] at (-5.4,4.0) {Kernel (one large program, kernel mode)};
+  \node[osbox,minimum width=2.4cm] at (-3.7,3.0) {Process\\management};
+  \node[osbox,minimum width=2.4cm] at (-1.2,3.0) {Memory\\management};
+  \node[osbox,minimum width=2.4cm] at (1.3,3.0) {File\\systems};
+  \node[osbox,minimum width=2.4cm] at (3.8,3.0) {Networking};
+  \node[osbox,minimum width=2.4cm] at (-3.7,1.7) {Device\\drivers};
+  \node[osbox,minimum width=2.4cm] at (-1.2,1.7) {IPC};
+  \node[osbox,minimum width=2.4cm] at (1.3,1.7) {Security};
+  \node[osbox,minimum width=2.4cm] at (3.8,1.7) {Interrupt\\handling};
+  \node[osboxo,minimum width=11cm] (h) at (0,0) {Hardware};
+  \draw[osarrowd] (0,0.45) -- (0,0.95);
+\end{tikzpicture}
+\caption{Monolithic kernel: all OS services run together in kernel mode.}
+\end{figure}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{Y Y}
+\hdr \hc{Advantages} & \hc{Disadvantages} \\
+\textbf{Performance}: direct function calls, no message passing between components & \textbf{Reliability}: a bug in any component (for example a driver) can crash the whole system \\
+\rowcolor{RowAlt}\textbf{Simplicity of communication}: everything shares one address space & \textbf{Maintainability}: a large, tightly coupled code base is hard to change \\
+Efficient for known, fixed hardware & \textbf{Security}: all code runs with full privilege \\
+\rowcolor{RowAlt} & \textbf{Extensibility}: classic designs need the kernel rebuilt to add features \\
+\end{tabularx}
+\end{center}
+
+\textbf{Examples.} Traditional UNIX, BSD systems and \textbf{Linux}. Linux is a monolithic kernel that supports
+\emph{loadable kernel modules}, so drivers and file systems can be added at run time without rebuilding the
+kernel (see Section~\ref{sec:hybrid}). MS-DOS had an even simpler structure with no protection between the
+application and the OS.
+
+\subsection{Microkernel Architecture}
+\subsubsection{Definition}
+The \textbf{microkernel} approach removes all non-essential services from the kernel and implements them as
+\emph{user-space servers}. What remains in the kernel is a minimum: inter-process communication, basic scheduling,
+low-level memory management and interrupt handling. Services communicate by \textbf{message passing} through the kernel.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[font=\bfseries\small,text=ModGreen!60!black,anchor=west] at (-6.4,4.2) {User mode};
+  \node[osboxgr,minimum width=2.2cm] (a) at (-5.0,3.2) {Application};
+  \node[osboxg,minimum width=2.2cm] (f) at (-2.5,3.2) {File\\server};
+  \node[osboxg,minimum width=2.2cm] (d) at (0,3.2) {Device\\drivers};
+  \node[osboxg,minimum width=2.2cm] (n) at (2.5,3.2) {Network\\server};
+  \node[osboxg,minimum width=2.2cm] (g) at (5.0,3.2) {GUI\\server};
+  \draw[dashed,thick,ModRed] (-6.4,2.1) -- (7.9,2.1);
+  \node[font=\bfseries\small,text=ModRed,anchor=west] at (6.45,1.8) {Kernel mode};
+  \node[osboxo,minimum width=12.6cm,minimum height=1.1cm,text width=12cm] (mk) at (0,0.9)
+    {\textbf{Microkernel}: IPC (message passing) $\cdot$ scheduling $\cdot$ basic memory management $\cdot$ interrupt handling};
+  \node[osboxgr,minimum width=12.6cm] (hw) at (0,-0.7) {Hardware};
+  \foreach \x in {a,f,d,n,g} {\draw[osarrowd] (\x.south) -- (\x.south |- 0,1.45);}
+  \draw[osarrowd] (0,0.35) -- (0,-0.25);
+\end{tikzpicture}
+\caption{Microkernel: only the essentials are in the kernel; everything else is a user-mode server.}
+\end{figure}
+
+\subsubsection{What is inside, and what is outside}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Inside the microkernel} & \hc{Why it must be there} \\
+IPC (message passing) & Servers and applications can communicate only through the kernel \\
+\rowcolor{RowAlt}Scheduling (threads) & Only the kernel controls the CPU \\
+Basic memory management & Setting up address spaces needs privileged access to the MMU \\
+\rowcolor{RowAlt}Interrupt handling & Interrupts arrive at the hardware level (drivers then run in user space) \\
+\end{tabularx}
+
+\medskip
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Outside (user-mode servers)} & \hc{Function} \\
+File server & File-system management \\
+\rowcolor{RowAlt}Device drivers & Hardware control \\
+Network server & TCP/IP and networking \\
+\rowcolor{RowAlt}GUI / window server & Windowing system \\
+Security server & Authentication and permissions \\
+\end{tabularx}
+\end{center}
+
+\subsubsection{Advantages and disadvantages}
+\begin{center}
+\begin{tabularx}{\textwidth}{Y Y}
+\hdr \hc{Advantages} & \hc{Disadvantages} \\
+\textbf{Reliability}: a crashed server (even a driver) does not bring down the kernel; it can be restarted & \textbf{Performance}: services communicate by messages instead of function calls \\
+\rowcolor{RowAlt}\textbf{Extensibility}: new services are added as servers without changing the kernel & \textbf{Overhead}: one request may need several message transfers and address-space switches \\
+\textbf{Portability}: only the small kernel depends on the hardware & \textbf{Complexity}: coordinating servers is harder than calling a function \\
+\rowcolor{RowAlt}\textbf{Security}: most code runs without privilege and is smaller to verify & Careful design (fast IPC) is needed to match monolithic speed \\
+\end{tabularx}
+\end{center}
+
+\textbf{Examples.} \textbf{QNX} (used in cars and industrial systems), \textbf{MINIX~3} (a teaching and research OS by
+Tanenbaum), the \textbf{L4} family of microkernels, and Mach (the research microkernel that is part of the base of
+Apple's XNU kernel; XNU itself is a hybrid, see Section~\ref{sec:hybrid}).
+
+\subsubsection{Cost of a file read: monolithic vs.\ microkernel}
+In a monolithic kernel a read is one system call: the application traps into the kernel, which contains the file
+system and the disk driver, and returns. In a microkernel the request travels between servers (Figure~\ref{fig:mkread}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[osboxgr,minimum width=2.4cm] (a) at (0,3.3) {Application};
+  \node[osboxg,minimum width=2.4cm] (f) at (5.2,3.3) {File server};
+  \node[osboxg,minimum width=2.4cm] (d) at (10.4,3.3) {Disk driver};
+  \node[osboxo,minimum width=12.2cm] (k) at (5.2,1.0) {Microkernel (every message passes through it)};
+  \draw[osarrow] ([yshift=0.25cm]a.east) -- node[above,oslabel]{1: read request} ([yshift=0.25cm]f.west);
+  \draw[osarrow] ([yshift=0.25cm]f.east) -- node[above,oslabel]{2: block request} ([yshift=0.25cm]d.west);
+  \draw[osarrow,ModGreen!60!black] ([yshift=-0.25cm]d.west) -- node[below,oslabel]{3: data} ([yshift=-0.25cm]f.east);
+  \draw[osarrow,ModGreen!60!black] ([yshift=-0.25cm]f.west) -- node[below,oslabel]{4: data} ([yshift=-0.25cm]a.east);
+  \foreach \x in {a,f,d} {\draw[osarrowd,dotted] (\x.south) -- (\x.south |- 0,1.55);}
+\end{tikzpicture}
+\caption{A file read on a microkernel: four messages, each passing through the kernel.}\label{fig:mkread}
+\end{figure}
+
+Each message requires the sender to trap into the kernel and the kernel to switch to the receiver's address space.
+A simple cost model is worked out in Section~\ref{sec:solutions2}: with illustrative costs, the microkernel read
+costs many times more than the monolithic one. Well-designed microkernels (the L4 family) reduce IPC cost sharply,
+which is why microkernels are used where reliability matters more than raw speed.
+
+\subsection{Client--Server Architecture}
+\subsubsection{Concept}
+In the \textbf{client--server} model, services are provided by dedicated \textbf{server} processes and used by
+\textbf{client} processes. A client sends a request message; the server performs the work and sends back a reply.
+This is the natural form of a microkernel system: the file server, network server and window server are servers,
+and applications (and other servers) are clients.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  % same machine
+  \node[font=\bfseries\small] at (2.6,3.7) {(a) Same computer};
+  \node[osbox,minimum width=2cm] (c1) at (0,2.2) {Client\\process};
+  \node[osboxr,minimum width=2cm] (s1) at (5.2,2.2) {Server\\process};
+  \node[osboxo,minimum width=7.4cm,minimum height=0.8cm] (k1) at (2.6,0.5) {Kernel: message passing};
+  \draw[osarrow] ([yshift=0.2cm]c1.east) -- node[above,oslabel]{request} ([yshift=0.2cm]s1.west);
+  \draw[osarrow,ModGreen!60!black] ([yshift=-0.2cm]s1.west) -- node[below,oslabel]{reply} ([yshift=-0.2cm]c1.east);
+  \draw[osarrowd,dotted] (c1.south) -- (c1.south |- k1.north);
+  \draw[osarrowd,dotted] (s1.south) -- (s1.south |- k1.north);
+  % network
+  \node[font=\bfseries\small] at (11.4,3.7) {(b) Over a network};
+  \node[osbox,minimum width=1.8cm] (c2) at (8.9,2.2) {Client\\machine};
+  \node[osboxr,minimum width=1.8cm] (s2) at (13.9,2.2) {Server\\machine};
+  \node[draw=gray,ellipse,fill=gray!8,minimum width=1.8cm,font=\footnotesize] (net) at (11.4,2.2) {network};
+  \draw[osarrowd] (c2) -- (net); \draw[osarrowd] (net) -- (s2);
+\end{tikzpicture}
+\caption{Client--server on one computer (through the kernel) and across a network.}
+\end{figure}
+
+\subsubsection{Key characteristics}
+\begin{itemize}
+\item Clients request services; servers provide them and respond.
+\item Communication is by message passing (on one machine through the kernel, between machines through sockets or
+  remote procedure calls).
+\item Servers can run on the same machine or on different machines; the client need not know where.
+\item Servers can be replaced, restarted or replicated independently.
+\end{itemize}
+
+\subsubsection{Distributed client--server}
+In a distributed system a client machine can use a file server, a database server and a web server that run on
+different physical machines. The client sends a request to a named service and does not care where it runs. This is
+the basis of the web and of cloud services.
+
+\subsection{Monolithic vs.\ Microkernel at a Glance}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Aspect} & \hc{Monolithic} & \hc{Microkernel} \\
+Kernel size & Large & Very small \\
+\rowcolor{RowAlt}Where services run & In the kernel & In user space as servers \\
+Communication & Function calls & Message passing (IPC) \\
+\rowcolor{RowAlt}Performance & Higher & Lower unless IPC is very fast \\
+Reliability & A faulty driver can crash the system & A faulty server can be restarted \\
+\rowcolor{RowAlt}Extensibility & Rebuild or load modules & Add servers \\
+Examples & UNIX, BSD, Linux & QNX, MINIX 3, L4 \\
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{Layered Architecture \supptag}
+% =====================================================================
+
+\begin{suppbox}[{Supplementary: not named in the syllabus, but a common comparison topic}]
+In a \textbf{layered} OS the system is divided into $N$ layers. Layer 0 is the hardware and layer $N$ is the user
+interface. A layer may use \emph{only the services of the layers below it}, so each layer can be built and
+tested using layers that are already correct.
+
+\medskip
+\centering
+\begin{tikzpicture}
+  \node[osboxgr,minimum width=7cm] (l3) at (0,3.0) {Layer $N$: user interface / applications};
+  \node[osbox,minimum width=7cm] (l2) at (0,2.0) {Layer 3: I/O management};
+  \node[osbox,minimum width=7cm] (l1) at (0,1.0) {Layer 2: memory management};
+  \node[osbox,minimum width=7cm] (l0) at (0,0.0) {Layer 1: CPU scheduling};
+  \node[osboxo,minimum width=7cm] (hw) at (0,-1.0) {Layer 0: hardware};
+  \foreach \a/\b in {l3/l2,l2/l1,l1/l0,l0/hw} {\draw[osarrow] (\a.south) -- (\b.north);}
+  \node[oslabel,align=left,anchor=west] at (3.8,1.5) {each layer calls\\only lower layers};
+\end{tikzpicture}
+
+\medskip
+\raggedright
+\textbf{Advantage:} simplicity of construction and debugging. \textbf{Disadvantages:} it is hard to decide which
+function belongs in which layer, and every request passes through several layers, which costs performance.
+Dijkstra's \textbf{THE} operating system (1968) was the classic layered design; its six layers ran from processor
+allocation up to the operator. Pure layering is rare today, but layering is used inside systems (for example
+network protocol stacks).
+\end{suppbox}
+
+% =====================================================================
+\section{Hybrid and Modular Kernels \supptag}\label{sec:hybrid}
+% =====================================================================
+
+\begin{suppbox}[Supplementary]
+Real systems mix the ideas above:
+\begin{itemize}
+\item \textbf{Linux}: a monolithic kernel with \textbf{loadable kernel modules} (drivers, file systems) that can be
+  inserted and removed at run time, giving much of the flexibility of a modular design while keeping monolithic speed.
+\item \textbf{Windows (NT family)}: usually described as a \textbf{hybrid} kernel. It was designed with
+  microkernel-style modularity and message passing, but most services run in kernel mode for speed.
+\item \textbf{macOS and iOS}: the \textbf{XNU} kernel combines the Mach microkernel, parts of BSD UNIX and a
+  driver framework in one kernel address space.
+\item \textbf{Android} uses the Linux kernel.
+\end{itemize}
+\end{suppbox}
+
+% =====================================================================
+\section{Virtual Machines \supptag}
+% =====================================================================
+
+\begin{suppbox}[Supplementary: foundation of cloud computing]
+A \textbf{virtual machine (VM)} is software that emulates a complete computer so that several operating systems
+(\emph{guests}) can run at the same time on one physical machine. The layer that creates and manages VMs is the
+\textbf{hypervisor} (virtual machine monitor, VMM).
+
+\medskip
+\centering
+\begin{tikzpicture}
+  \tikzset{b/.style={osbox,minimum width=2.4cm,minimum height=0.75cm,font=\footnotesize,text width=2.3cm,inner sep=2pt},
+           vm/.style={b,osboxg,minimum height=1.0cm}}
+  \node[font=\bfseries\small] at (0,5.65) {Type 1 (bare metal)};
+  \node[vm] at (-1.3,3.75) {VM 1: guest OS and apps};
+  \node[vm] at (1.3,3.75) {VM 2: guest OS and apps};
+  \node[b,osboxp,minimum width=5.1cm,text width=4.9cm] at (0,2.7) {Hypervisor};
+  \node[b,osboxo,minimum width=5.1cm,text width=4.9cm] at (0,1.8) {Hardware};
+  \node[font=\bfseries\small] at (7,5.65) {Type 2 (hosted)};
+  \node[vm] at (5.7,4.65) {VM 1: guest OS and apps};
+  \node[vm] at (8.3,4.65) {VM 2: guest OS and apps};
+  \node[b,osboxp,minimum width=5.1cm,text width=4.9cm] at (7,3.6) {Hypervisor (an application)};
+  \node[b,osboxgr,minimum width=5.1cm,text width=4.9cm] at (7,2.7) {Host operating system};
+  \node[b,osboxo,minimum width=5.1cm,text width=4.9cm] at (7,1.8) {Hardware};
+\end{tikzpicture}\vspace{4pt}
+
+\medskip
+\raggedright
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{Feature} & \hc{Type 1 (bare metal)} & \hc{Type 2 (hosted)} \\
+Runs on & Directly on the hardware & On top of a host operating system \\
+\rowcolor{RowAlt}Performance & Better (no host OS layer) & Slightly lower \\
+Typical use & Data centres, production servers & Developer and desktop use \\
+\rowcolor{RowAlt}Examples & VMware ESXi, Xen, Microsoft Hyper-V (KVM is often counted here too) & VirtualBox, VMware Workstation \\
+\end{tabularx}
+
+\medskip
+\textbf{Benefits:} strong isolation between VMs; consolidation of many servers on one machine; snapshots
+(save and restore a whole machine); live migration of running VMs between hosts; safe testing of other operating
+systems. Isolation is strong but not absolute: hypervisor bugs can allow a ``VM escape''.
+\end{suppbox}
+
+% =====================================================================
+\section{System Boot Process \supptag}
+% =====================================================================
+
+\begin{suppbox}[Supplementary: from power-on to login]
+\textbf{Booting} is the process of starting the computer and loading the kernel.
+
+\medskip
+\centering
+\begin{tikzpicture}[node distance=0.35cm]
+  \tikzset{bt/.style={osbox,text width=2.0cm,minimum height=1.5cm,font=\scriptsize}}
+  \node[bt,osboxgr] (b0) {Power on, CPU starts firmware};
+  \node[bt,right=of b0] (b1) {Firmware (BIOS/UEFI): POST, find boot device};
+  \node[bt,osboxo,right=of b1] (b2) {Bootloader (GRUB, Windows Boot Manager)};
+  \node[bt,osboxp,right=of b2] (b3) {Kernel + initramfs: memory, drivers, mount root};
+  \node[bt,osboxg,right=of b3] (b4) {init / systemd (PID 1) starts services};
+  \foreach \a/\b in {b0/b1,b1/b2,b2/b3,b3/b4} {\draw[osarrow] (\a) -- (\b);}
+\end{tikzpicture}
+
+\medskip
+\raggedright
+\begin{enumerate}
+\item \textbf{Power on.} The CPU starts executing firmware from a fixed address (the reset vector).
+\item \textbf{Firmware (BIOS or UEFI)} runs the power-on self test (POST), initialises hardware and finds the
+  boot device. \textbf{BIOS} reads the first 512-byte sector (the \textbf{MBR}) and runs the boot code in it.
+  \textbf{UEFI} reads the \textbf{GPT} partition table and runs a bootloader file stored on the \textbf{EFI System Partition}.
+\item \textbf{Bootloader} (GRUB, systemd-boot, Windows Boot Manager) may show a menu, then loads the kernel and an
+  initial RAM disk (\textbf{initramfs}) into memory and hands over control. (LILO is obsolete.)
+\item \textbf{Kernel} initialises memory management, detects hardware and loads drivers, mounts the root file
+  system and starts the first user process.
+\item \textbf{init / systemd} (process ID 1) starts the system services and finally the login prompt or desktop.
+\end{enumerate}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y}
+\hdr \hc{Term} & \hc{Meaning} \\
+BIOS / UEFI & Traditional firmware / modern replacement firmware \\
+\rowcolor{RowAlt}MBR / GPT & Older partition scheme (boot code in the first 512 bytes) / modern partition scheme \\
+Bootloader & Program that loads the OS kernel \\
+\rowcolor{RowAlt}initramfs & Temporary root file system used early in boot \\
+init / systemd & First user-space process (PID 1); starts and supervises all other services \\
+\end{tabularx}
+\end{suppbox}
+
+% =====================================================================
+\section{Comparison of Architectures}
+% =====================================================================
+
+\begin{center}
+\footnotesize
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y Y Y Y}
+\hdr \hc{Feature} & \hc{Monolithic} & \hc{Microkernel} & \hc{Layered (supp.)} & \hc{Hybrid (supp.)} & \hc{Virtual machine (supp.)} \\
+Kernel size & Large & Very small & Medium & Medium to large & Small hypervisor \\
+\rowcolor{RowAlt}Performance & Best & Lower (IPC cost) & Lower (layer overhead) & Good & Some overhead \\
+Reliability & Lower & High & Medium & Medium & High (isolation) \\
+\rowcolor{RowAlt}Security & Lower (all code privileged) & Higher & Medium & Medium & Strong isolation \\
+Modularity & Low & High & Medium to high & Medium & High \\
+\rowcolor{RowAlt}Debugging & Hard & Easier & Easier layer by layer & Medium & Easier \\
+Examples & UNIX, Linux & QNX, MINIX 3, L4 & THE & Windows NT, XNU & VMware ESXi, VirtualBox \\
+\end{tabularx}
+\end{center}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Choose} & \hc{When} \\
+Monolithic & Maximum speed is needed and the hardware is known \\
+\rowcolor{RowAlt}Microkernel & Reliability and isolation matter most (automotive, medical, safety-critical) \\
+Virtual machines (supp.) & Several operating systems on one machine, cloud servers, safe testing \\
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{Quick Revision Notes}
+% =====================================================================
+
+\subsection{OS Services Summary}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Group} & \hc{Services} \\
+User-oriented & User interface (CLI, GUI, touch, batch), program execution, I/O operations, file-system manipulation, communication (shared memory / message passing), error detection \\
+\rowcolor{RowAlt}System-oriented & Resource allocation, accounting, protection and security \\
+\end{tabularx}
+\end{center}
+
+\subsection{System-Call Categories}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Category} & \hc{Example calls} \\
+Process control & \code{fork()}, \code{exec()}, \code{wait()}, \code{exit()} \\
+\rowcolor{RowAlt}File management & \code{open()}, \code{read()}, \code{write()}, \code{close()} \\
+Device management & \code{ioctl()}, \code{read()}, \code{write()} \\
+\rowcolor{RowAlt}Information maintenance & \code{getpid()}, \code{gettimeofday()} \\
+Communication & \code{pipe()}, \code{shmget()}, \code{socket()} \\
+\rowcolor{RowAlt}Protection & \code{chmod()}, \code{umask()} \\
+\end{tabularx}
+\end{center}
+
+\subsection{Points to Remember}
+\begin{enumerate}
+\item System calls are the only way a user program can request kernel services.
+\item A system call uses a trap to enter kernel mode; every call has a mode-switch cost.
+\item Programs normally use an API (such as POSIX), whose library functions wrap system calls.
+\item System programs run in user mode and \emph{use} system calls; they are not part of the kernel.
+\item Shell commands such as \code{ls} are system programs, not system calls.
+\item A monolithic kernel is fast but a bug anywhere can crash it; a microkernel is more reliable but pays for message passing.
+\item A microkernel keeps only IPC, scheduling, basic memory management and interrupt handling.
+\item In client--server, clients and servers communicate by message passing, on one machine or across a network.
+\item Linux is monolithic with loadable modules.
+\end{enumerate}
+
+% =====================================================================
+\section{Practice Questions}
+% =====================================================================
+
+\subsection{Short Answer (2--3 marks)}
+\begin{enumerate}[label=\arabic*.]
+\item List any five OS services with a one-line description of each.
+\item What is a system call? Give three examples.
+\item Differentiate between system calls and system programs.
+\item What is a monolithic kernel? Name one OS that uses it.
+\item What is a microkernel? What does it contain?
+\item Differentiate between \code{read()} (system call) and \code{fread()} (library call).
+\item What is an API? Why do programmers prefer it to calling system calls directly?
+\item What is a command interpreter (shell)?
+\item Distinguish shared memory from message passing.
+\item \emph{(Supplementary)} What is a hypervisor? Differentiate Type 1 and Type 2.
+\end{enumerate}
+
+\subsection{Medium Answer (5--7 marks)}
+\begin{enumerate}[label=\arabic*.,start=11]
+\item Explain the categories of system calls with examples.
+\item Draw and explain the monolithic kernel structure. List its advantages and disadvantages.
+\item Draw and explain the microkernel architecture. Compare it with the monolithic kernel.
+\item Explain the client--server model in operating systems.
+\item Explain parameter passing to the kernel in a system call.
+\end{enumerate}
+
+\subsection{Long Answer (10--15 marks)}
+\begin{enumerate}[label=\arabic*.,start=16]
+\item Explain in detail the user-oriented and system-oriented services of an operating system.
+\item Draw and explain the complete flow of a system call from \code{printf()} to the kernel and back.
+\item Compare monolithic and microkernel architectures with examples, including their effect on performance and reliability.
+\item Explain the types of system programs with examples. How do they differ from system calls?
+\item \emph{(Supplementary)} Describe the boot process from power-on to the login prompt.
+\end{enumerate}
+
+\subsection{Numerical Practice}
+\begin{enumerate}[label=\arabic*.,start=21]
+\item A 1 MiB file (1\,048\,576 bytes) is copied with the program \code{copy.c} in this module, which uses a
+  4096-byte buffer. How many system calls does the program make? How many with a 64 KiB buffer?
+\item A program reads a 1 MiB file one byte at a time with \code{read()}, and another reads the same file with
+  \code{fread()} one byte at a time through a 4096-byte library buffer. How many \code{read} system calls does each
+  make? If each call costs 0.2~$\mu$s, what is the total call overhead of each?
+\item In a cost model a mode switch costs 1~$\mu$s and an address-space switch costs 5~$\mu$s. A monolithic kernel
+  serves a file read with 2 mode switches. A microkernel exchanges 4 messages (Figure~\ref{fig:mkread}), each costing
+  2 mode switches and 1 address-space switch. Compare the costs. What if the file server finds the data in its cache?
+\item A 20 MiB file is copied by \code{copy.c} with an 8 KiB buffer. How many system calls are made?
+\end{enumerate}
+
+\subsection{Multiple Choice Questions}
+\begin{enumerate}[label=\arabic*.,itemsep=5pt]
+\mcq{Which of these is \emph{not} a user-oriented service?}{Program execution}{Accounting}{File-system manipulation}{Communication}
+\mcq{The interface between a user program and the OS kernel is the:}{library call}{system call}{shell command}{device driver}
+\mcq{A system call switches the CPU from user mode to kernel mode by means of:}{an ordinary function call}{a trap (software interrupt)}{a DMA transfer}{a disk interrupt only}
+\mcq{Which call creates a new process?}{\code{exec()}}{\code{wait()}}{\code{fork()}}{\code{exit()}}
+\mcq{Which of these is a system program rather than a system call?}{\code{read}}{\code{ls}}{\code{fork}}{\code{open}}
+\mcq{Which component is normally inside a microkernel?}{File server}{Device driver}{IPC}{Network stack}
+\mcq{Compared with a monolithic kernel, a microkernel is typically:}{faster and less reliable}{more reliable but slower unless IPC is fast}{identical in size}{larger}
+\mcq{In client--server computing, clients and servers communicate by:}{message passing}{direct kernel function calls}{shared CPU registers}{compiling together}
+\mcq{The Linux kernel is best described as:}{a pure microkernel}{monolithic with loadable modules}{a strictly layered kernel}{a virtual machine}
+\mcq{\emph{(Supplementary)} A Type 1 hypervisor:}{runs on a host OS}{runs directly on the hardware}{is a compiler}{is a shell}
+\mcq{\emph{(Supplementary)} The first user-space process started by the Linux kernel is:}{BIOS}{GRUB}{init/systemd}{the shell}
+\end{enumerate}
+
+% =====================================================================
+\section{Answers and Worked Solutions}\label{sec:solutions2}
+% =====================================================================
+
+\subsection{MCQ Answer Key}
+\begin{center}
+\begin{tabularx}{\textwidth}{c c Y}
+\hdr \hc{Q} & \hc{Answer} & \hc{Reason} \\
+1 & b & Accounting is a system-oriented service \\
+\rowcolor{RowAlt}2 & b & A system call is the program-to-kernel interface \\
+3 & b & The trap instruction enters the kernel through a fixed entry point \\
+\rowcolor{RowAlt}4 & c & \code{fork()} creates a child; \code{exec()} replaces a program image \\
+5 & b & \code{ls} is a utility; the others are system calls \\
+\rowcolor{RowAlt}6 & c & IPC is essential in the kernel; the rest are servers \\
+7 & b & Messages cost more than function calls, but faults are isolated \\
+\rowcolor{RowAlt}8 & a & Servers are reached by messages \\
+9 & b & Monolithic design with run-time loadable modules \\
+\rowcolor{RowAlt}10 & b & Type 1 is bare-metal \\
+11 & c & PID 1: init or systemd \\
+\end{tabularx}
+\end{center}
+
+\subsection{Solution to Question 21}
+$1\text{ MiB} = 1\,048\,576$ bytes.
+\begin{itemize}
+\item \textbf{4096-byte buffer:} $1\,048\,576/4096 = 256$ full reads, plus one final \code{read()} that returns 0 (end of file) $=257$ reads;
+  256 writes; 2 \code{open()} and 2 \code{close()}. Total $257+256+2+2 = \mathbf{517}$ system calls.
+\item \textbf{64 KiB buffer:} $1\,048\,576/65\,536 = 16$ full reads $+1$ final read $=17$ reads; 16 writes; 4 others.
+  Total $17+16+4=\mathbf{37}$ system calls, about $517/37\approx 14$ times fewer.
+\end{itemize}
+
+\subsection{Solution to Question 22}
+\begin{itemize}
+\item \textbf{Direct \code{read()} of one byte:} $1\,048\,576$ calls for the data $+1$ call that returns 0 $=\mathbf{1\,048\,577}$ system calls.
+  Overhead $=1\,048\,577\times0.2\ \mu\text{s}\approx 209\,715\ \mu\text{s}\approx \mathbf{0.21\ s}$.
+\item \textbf{\code{fread()} with a 4096-byte buffer:} the library refills its buffer with 256 reads of 4096 bytes and one final read that
+  returns 0, so $\mathbf{257}$ system calls. Overhead $=257\times0.2\ \mu\text{s}=\mathbf{51.4\ \mu s}$.
+\item The buffered version makes about $1\,048\,577/257\approx 4080$ times fewer system calls. (Only the call overhead is counted;
+  copying and disk time are ignored.)
+\end{itemize}
+
+\subsection{Solution to Question 23}
+\emph{This is an illustrative model, not a measurement of any real system.}
+\begin{itemize}
+\item \textbf{Monolithic:} 2 mode switches $=2\times 1 = \mathbf{2\ \mu s}$.
+\item \textbf{Microkernel:} each message costs $2\times1+1\times5 = 7\ \mu s$. Four messages cost $4\times 7=\mathbf{28\ \mu s}$,
+  which is $28/2 = \mathbf{14}$ times the monolithic cost.
+\item \textbf{Data in the file server's cache:} only messages 1 and 4 are needed: $2\times 7 = \mathbf{14\ \mu s}$, still
+  $7$ times the monolithic cost.
+\item Real microkernels reduce the cost of IPC with very fast message paths, which narrows the gap.
+\end{itemize}
+
+\subsection{Solution to Question 24}
+$20\text{ MiB} = 20\times1\,048\,576 = 20\,971\,520$ bytes; $8\text{ KiB} = 8192$ bytes.
+Reads of full buffers: $20\,971\,520/8192 = 2560$; plus one final read returning 0 $=2561$ reads.
+Writes: $2560$. Others: 2 \code{open()} $+$ 2 \code{close()} $=4$.
+Total $=2561+2560+4=\mathbf{5125}$ system calls.
+
+\section*{References and Further Study}
+\begin{itemize}
+\item Silberschatz, Galvin and Gagne, \emph{Operating System Concepts}, Chapter 2 (OS structures; the syllabus text).
+\item Tanenbaum, \emph{Modern Operating Systems}, Chapter 1 (system calls, OS structure) and Chapter 12.
+\item Stallings, \emph{Operating Systems: Internals and Design Principles}, Chapter 2.
+\item Linux manual pages: \code{man 2 syscalls}, \code{man 2 write}, \code{man 2 fork}.
+\end{itemize}
+
+\end{document}

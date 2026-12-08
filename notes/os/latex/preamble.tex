@@ -103,20 +103,20 @@
 
 % ---------- callout boxes ----------
 \newtcolorbox{notebox}[1][Note]{enhanced,breakable,colback=ModBlue!6,colframe=ModBlue,
-  fonttitle=\bfseries,title=#1,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  fonttitle=\bfseries,title={#1},left=6pt,right=6pt,top=4pt,bottom=4pt,
   borderline west={3pt}{0pt}{ModBlue},boxrule=0.4pt,arc=2pt}
 \newtcolorbox{tipbox}[1][Tip]{enhanced,breakable,colback=ModGreen!6,colframe=ModGreen,
-  fonttitle=\bfseries,title=#1,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  fonttitle=\bfseries,title={#1},left=6pt,right=6pt,top=4pt,bottom=4pt,
   borderline west={3pt}{0pt}{ModGreen},boxrule=0.4pt,arc=2pt}
 \newtcolorbox{warnbox}[1][Important]{enhanced,breakable,colback=ModOrange!7,colframe=ModOrange,
-  fonttitle=\bfseries,title=#1,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  fonttitle=\bfseries,title={#1},left=6pt,right=6pt,top=4pt,bottom=4pt,
   borderline west={3pt}{0pt}{ModOrange},boxrule=0.4pt,arc=2pt}
 \newtcolorbox{examtip}[1][Exam Focus]{enhanced,breakable,colback=ModRed!5,colframe=ModRed,
-  fonttitle=\bfseries,title=#1,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  fonttitle=\bfseries,title={#1},left=6pt,right=6pt,top=4pt,bottom=4pt,
   borderline west={3pt}{0pt}{ModRed},boxrule=0.4pt,arc=2pt}
 % Supplementary = useful but NOT in the official syllabus
 \newtcolorbox{suppbox}[1][Supplementary (not in syllabus)]{enhanced,breakable,colback=ModPurple!5,colframe=ModPurple,
-  fonttitle=\bfseries,title=#1,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  fonttitle=\bfseries,title={#1},left=6pt,right=6pt,top=4pt,bottom=4pt,
   borderline west={3pt}{0pt}{ModPurple},boxrule=0.4pt,arc=2pt}
 % Tag for headings and TOC entries:  \section{Batch Systems \supptag}
 \DeclareRobustCommand{\supptag}{\texorpdfstring{\textcolor{ModPurple}{\normalfont\small\itshape(supplementary)}}{(supplementary)}}

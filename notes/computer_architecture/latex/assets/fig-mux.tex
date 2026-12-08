@@ -1,0 +1,19 @@
+% 4-to-1 multiplexer
+\documentclass[tikz,border=6pt]{standalone}
+\input{diagram-common}
+\begin{document}
+\begin{tikzpicture}
+  \draw[draw=ModBlue,thick,fill=ModBlue!7] (0,0) -- (2.2,-0.7) -- (2.2,-3.7) -- (0,-4.4) -- cycle;
+  \node[font=\bfseries,text=ModBlue] at (1.0,-2.05) {4:1\\MUX};
+  \foreach \i in {0,1,2,3} {
+    \draw[wire,<-] (0,-0.55-0.95*\i) -- ++(-1.0,0) node[left,sig]{$I_{\i}$};
+  }
+  \draw[wire,->] (2.2,-2.05) -- ++(1.0,0) node[right,sig]{$Y$};
+  \draw[wire,<-] (0.75,-4.16) -- ++(0,-0.7) node[below,sig]{$S_1$};
+  \draw[wire,<-] (1.45,-3.94) -- ++(0,-0.92) node[below,sig]{$S_0$};
+  \node[sig,anchor=west] at (4.2,-0.9) {$Y=\overline{S_1}\,\overline{S_0}I_0+\overline{S_1}S_0I_1$};
+  \node[sig,anchor=west] at (4.2,-1.6) {$\qquad+\,S_1\overline{S_0}I_2+S_1S_0I_3$};
+  \node[sig,anchor=west] at (4.2,-2.5) {$S_1S_0=00\Rightarrow Y=I_0,\ 01\Rightarrow I_1$};
+  \node[sig,anchor=west] at (4.2,-3.1) {$\qquad 10\Rightarrow I_2,\ 11\Rightarrow I_3$};
+\end{tikzpicture}
+\end{document}
