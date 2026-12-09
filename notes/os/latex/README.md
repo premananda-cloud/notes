@@ -65,7 +65,7 @@ Packages used by the preamble: `tikz` (+ libraries), `pgfgantt`, `tcolorbox`, `l
 |---|---|---|---|
 | `module1.tex` | 1. Introduction | Draft ready | Corrected multiprogramming example (34 ms, 76.5\%), Gantt charts, priority-inversion charts, solved numericals |
 | `module2.tex` | 2. Operating System Structures | Draft ready | Services, system calls (with C examples), system programs, monolithic baseline, microkernel, client-server; layered, hybrid, VM and boot tagged supplementary; solved syscall-count and IPC-cost numericals |
-| `module3.tex` | 3. Process Management | To do | **Largely rewritten**: add threading models (many-to-one, one-to-many, many-to-many), redo SRTF and Round Robin examples, redraw state diagram, move page replacement to Module 4 |
+| `module3.tex` | 3. Process Management | Draft ready | Rewritten: process concept and operations, threads with the three models, multicore and Amdahl's law, FCFS/SJF/SRTF/priority/RR/MLQ/MLFQ with computed Gantt charts, synchronisation (Peterson, semaphores, classic problems), deadlocks (Banker's, detection); 10 solved numericals |
 | `module4.tex` | 4. Memory Management | To do | Add address binding; fix Optimal (7 faults), best-fit wording, page-table sizes, demand-paging remarks |
 | `module5.tex` | 5. File, I/O, Device Management and Security | To do | Add file servers, device drivers and the I/O stack, policy enforcement; fix contiguous-allocation and Bell-LaPadula examples |
 
@@ -152,7 +152,8 @@ output/*
 - SRTF example: P3 waits 15 ms and the average is 6.5 ms.
 - Round Robin, quantum 4: P1 finishes at 30, not 26; quantum 3 example: P3 finishes at 22.
 - systemd is not PID 2; the process state diagram was garbled; a page-replacement problem was in the wrong module.
-- Missing syllabus topic: multithreading models.
+- Missing syllabus topic: multithreading models (the three models are many-to-one, one-to-one and many-to-many; one-to-many is not a standard model).
+- Gantt charts and result tables in the rewritten module were generated from a scheduling simulation, then cross-checked by hand.
 
 **Module 4**
 - Optimal replacement for the reference string 1,2,3,4,1,2,5,1,2,3,4,5 with 3 frames gives **7** faults, not 8.
