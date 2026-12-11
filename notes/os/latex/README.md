@@ -66,7 +66,7 @@ Packages used by the preamble: `tikz` (+ libraries), `pgfgantt`, `tcolorbox`, `l
 | `module1.tex` | 1. Introduction | Draft ready | Corrected multiprogramming example (34 ms, 76.5\%), Gantt charts, priority-inversion charts, solved numericals |
 | `module2.tex` | 2. Operating System Structures | Draft ready | Services, system calls (with C examples), system programs, monolithic baseline, microkernel, client-server; layered, hybrid, VM and boot tagged supplementary; solved syscall-count and IPC-cost numericals |
 | `module3.tex` | 3. Process Management | Draft ready | Rewritten: process concept and operations, threads with the three models, multicore and Amdahl's law, FCFS/SJF/SRTF/priority/RR/MLQ/MLFQ with computed Gantt charts, synchronisation (Peterson, semaphores, classic problems), deadlocks (Banker's, detection); 10 solved numericals |
-| `module4.tex` | 4. Memory Management | To do | Add address binding; fix Optimal (7 faults), best-fit wording, page-table sizes, demand-paging remarks |
+| `module4.tex` | 4. Memory Management | Draft ready | Address binding added; contiguous allocation with corrected fit algorithms; paging (TLB, two-level tables); segmentation; demand paging and corrected EAT; FIFO/OPT/LRU/second-chance with generated frame tables and a Belady plot; frame allocation and thrashing tagged supplementary; 14 solved numericals |
 | `module5.tex` | 5. File, I/O, Device Management and Security | To do | Add file servers, device drivers and the I/O stack, policy enforcement; fix contiguous-allocation and Bell-LaPadula examples |
 
 Syllabus topics per module are in `IntrotoOs.pdf` (the course outline).
@@ -156,11 +156,16 @@ output/*
 - Gantt charts and result tables in the rewritten module were generated from a scheduling simulation, then cross-checked by hand.
 
 **Module 4**
-- Optimal replacement for the reference string 1,2,3,4,1,2,5,1,2,3,4,5 with 3 frames gives **7** faults, not 8.
-- Best-fit leaves the smallest remaining hole; worst-fit leaves the largest.
+- Optimal replacement for the reference string 1,2,3,4,1,2,5,1,2,3,4,5 with 3 frames gives **7** faults, not 8, and the old table evicted the wrong page.
+- Best fit leaves the smallest remaining hole; worst fit leaves the largest.
 - A 64-bit address space with 4 KB pages and 4-byte entries needs 16 PB of page table, not 4 PB.
-- "p < 0.0001 is acceptable" is far too loose for demand paging (a 10\% slowdown needs p below about 2.5e-6 for the
-  textbook numbers).
+- "p < 0.0001 is acceptable" was far too loose: a 10% slowdown needs p below about 2.5e-6 for the textbook numbers.
+- Second chance is a FIFO variant and **can** show Belady's anomaly; the old notes said it cannot. Only stack algorithms (LRU, OPT) are immune.
+- Removed "cache control" from the MMU's roles; added address binding (compile, load, execution time), which the syllabus topic "logical and physical address space" needs.
+- The segmentation example used an undefined segment 0; it now has a full segment table with edge cases (offset equal to the limit).
+- The fixed-partition example depended on arrival order without saying so; the assumption is now stated.
+- The old practice section gave MCQ answers without the questions, and some numbered lists continued from the previous section (5-10, 11-20); both fixed.
+- Page-replacement tables and the Belady plot are generated from a simulation, then cross-checked. Frame allocation, thrashing and the working-set model are tagged supplementary.
 
 **Module 5**
 - Contiguous allocation of a 200 KB file in 4 KB blocks uses exactly 50 blocks: internal fragmentation is 0, and the rest of the hole stays free.
