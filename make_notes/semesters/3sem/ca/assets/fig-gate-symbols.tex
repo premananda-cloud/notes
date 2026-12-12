@@ -1,0 +1,29 @@
+% The seven basic logic gates (US/ANSI symbols)
+\documentclass[tikz,border=6pt]{standalone}
+\input{diagram-common}
+\begin{document}
+\begin{tikzpicture}
+  % two-input gate: id, node style, x, y, name, expression
+  \newcommand{\g}[6]{%
+    \node[lg,#2] (#1) at (#3,#4) {};
+    \draw[wire] (#1.input 1) -- ++(-0.5,0) node[left,sig]{A};
+    \draw[wire] (#1.input 2) -- ++(-0.5,0) node[left,sig]{B};
+    \draw[wire] (#1.output) -- ++(0.5,0) node[right,sig]{$Y$};
+    \node[font=\small\bfseries] at ($(#1)+(0.05,-0.95)$) {#5};
+    \node[sig] at ($(#1)+(0.05,-1.4)$) {#6};
+  }
+  \g{and}{and gate US}{0}{0}{AND}{$Y=A\cdot B$}
+  \g{or}{or gate US}{4.2}{0}{OR}{$Y=A+B$}
+  % NOT gate (single input anchor is "input")
+  \node[lg,not gate US,logic gate inputs=n] (not) at (8.4,0) {};
+  \draw[wire] (not.input) -- ++(-0.5,0) node[left,sig]{A};
+  \draw[wire] (not.output) -- ++(0.5,0) node[right,sig]{$Y$};
+  \node[font=\small\bfseries] at ($(not)+(0.05,-0.95)$) {NOT};
+  \node[sig] at ($(not)+(0.05,-1.4)$) {$Y=\overline{A}$};
+
+  \g{nand}{nand gate US}{0}{-3.4}{NAND}{$Y=\overline{A\cdot B}$}
+  \g{nor}{nor gate US}{4.2}{-3.4}{NOR}{$Y=\overline{A+B}$}
+  \g{xor}{xor gate US}{8.4}{-3.4}{XOR}{$Y=A\oplus B$}
+  \g{xnor}{xnor gate US}{12.6}{-3.4}{XNOR}{$Y=\overline{A\oplus B}$}
+\end{tikzpicture}
+\end{document}

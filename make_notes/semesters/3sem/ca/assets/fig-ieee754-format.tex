@@ -1,0 +1,44 @@
+% IEEE 754 single and double precision bit layouts (widths are schematic, not to scale)
+\documentclass[tikz,border=6pt]{standalone}
+\input{diagram-common}
+\begin{document}
+\begin{tikzpicture}
+  \tikzset{
+    sgn/.style={field,fill=ModRed!14,minimum width=12mm},
+    exf/.style={field,fill=ModOrange!16},
+    man/.style={field,fill=ModBlue!12},
+  }
+  % ----- single -----
+  \node[lbl,anchor=east] at (-0.2,0) {\textbf{Single}\ (32 bit)};
+  \node[sgn,anchor=west] (s1) at (0,0) {S};
+  \node[exf,anchor=west,minimum width=34mm] (e1) at (s1.east) {Exponent E};
+  \node[man,anchor=west,minimum width=76mm] (m1) at (e1.east) {Fraction (mantissa) M};
+  \node[font=\scriptsize\ttfamily,anchor=south] at (s1.north) {31};
+  \node[font=\scriptsize\ttfamily,anchor=south west] at (e1.north west) {30};
+  \node[font=\scriptsize\ttfamily,anchor=south east] at (e1.north east) {23};
+  \node[font=\scriptsize\ttfamily,anchor=south west] at (m1.north west) {22};
+  \node[font=\scriptsize\ttfamily,anchor=south east] at (m1.north east) {0};
+  \node[font=\small,text=black!70,anchor=north] at (s1.south) {1 bit};
+  \node[font=\small,text=black!70,anchor=north] at (e1.south) {8 bits, bias 127};
+  \node[font=\small,text=black!70,anchor=north] at (m1.south) {23 bits};
+
+  % ----- double -----
+  \begin{scope}[yshift=-2.6cm]
+    \node[lbl,anchor=east] at (-0.2,0) {\textbf{Double}\ (64 bit)};
+    \node[sgn,anchor=west] (s2) at (0,0) {S};
+    \node[exf,anchor=west,minimum width=44mm] (e2) at (s2.east) {Exponent E};
+    \node[man,anchor=west,minimum width=66mm] (m2) at (e2.east) {Fraction (mantissa) M};
+    \node[font=\scriptsize\ttfamily,anchor=south] at (s2.north) {63};
+    \node[font=\scriptsize\ttfamily,anchor=south west] at (e2.north west) {62};
+    \node[font=\scriptsize\ttfamily,anchor=south east] at (e2.north east) {52};
+    \node[font=\scriptsize\ttfamily,anchor=south west] at (m2.north west) {51};
+    \node[font=\scriptsize\ttfamily,anchor=south east] at (m2.north east) {0};
+    \node[font=\small,text=black!70,anchor=north] at (s2.south) {1 bit};
+    \node[font=\small,text=black!70,anchor=north] at (e2.south) {11 bits, bias 1023};
+    \node[font=\small,text=black!70,anchor=north] at (m2.south) {52 bits};
+  \end{scope}
+
+  \node[font=\normalsize,anchor=north] at (6.1,-4.35)
+    {$\text{value}=(-1)^{S}\times(1.M)_2\times 2^{\,E-\text{bias}}$\qquad (normalised numbers)};
+\end{tikzpicture}
+\end{document}

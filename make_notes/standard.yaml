@@ -1,0 +1,27 @@
+# standard.yaml — describes the staging pipeline.
+#
+# Layout the script produces (all relative to stage_note/):
+#   semesters/<sem>/messy/<subject>/   ← you drop raw PDFs here
+#   semesters/<sem>/clean/<subject>/   ← standardised, renamed
+#   <publish.root>/<sem>/<subject>/    ← served by the website
+#
+# Filename tokens: {subject}  {module}  {module:02}  {semester}
+
+defaults:
+  filename: "{subject}-module{module}.pdf"
+  messy:    "messy"
+  clean:    "clean"
+
+publish:
+  # relative to stage_note/
+  root: "../static/notes"
+
+semesters:
+  3sem:
+    name: "Third semester"
+    subjects:
+      ad:   "Advanced Databases"
+      ca:   "Computer Architecture"
+      java: "Java Programming"
+      os:   "Operating Systems"
+      ps:   "Probability & Statistics"

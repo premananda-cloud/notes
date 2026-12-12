@@ -1,0 +1,21 @@
+% Master-slave D flip-flop from two D latches
+\documentclass[tikz,border=6pt]{standalone}
+\input{diagram-common}
+\begin{document}
+\begin{tikzpicture}
+  \node[blk,minimum width=30mm,minimum height=22mm] (m) at (2.2,0) {\textbf{Master}\\D latch\\{\scriptsize open when CLK $=1$}};
+  \node[blk,minimum width=30mm,minimum height=22mm] (s) at (7.4,0) {\textbf{Slave}\\D latch\\{\scriptsize open when CLK $=0$}};
+  \draw[wire,<-] (m.west) -- ++(-1.2,0) node[left,sig]{$D$};
+  \draw[wire,->] (m.east) -- node[above,sig]{$Q_m$} (s.west);
+  \draw[wire,->] (s.east) -- ++(1.2,0) node[right,sig]{$Q$};
+  % clock rail
+  \draw[wire] (0,-2.6) node[left,sig]{CLK} -- (7.4,-2.6);
+  \draw[wire,->] (2.2,-2.6) -- (m.south);
+  \node[dot] at (2.2,-2.6) {};
+  \draw[wire] (7.4,-2.6) -- (7.4,-2.0);
+  \node[draw=ModBlue,thick,circle,inner sep=1.5pt,fill=white] (bub) at (7.4,-1.8) {};
+  \draw[wire,->] (bub.north) -- (s.south);
+  \node[sig,anchor=west,text=black!70] at (7.7,-1.8) {inverted clock};
+  \node[sig,align=center,text=ModBlue] at (4.8,1.9) {$Q$ changes only at the clock edge: the master is closed\\ whenever the slave is open, so nothing races through};
+\end{tikzpicture}
+\end{document}

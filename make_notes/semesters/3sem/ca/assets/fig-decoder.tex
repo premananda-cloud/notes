@@ -1,0 +1,26 @@
+% 2-to-4 decoder (AND gates with inverted inputs shown as bubbles)
+\documentclass[tikz,border=6pt]{standalone}
+\input{diagram-common}
+\begin{document}
+\begin{tikzpicture}
+  \foreach \k/\ins in {0/ii, 1/in, 2/ni, 3/nn} {
+    \node[lg,and gate US,logic gate inputs=\ins] (g\k) at (4.2,-1.6*\k) {};
+    \draw[wire] (g\k.output) -- ++(0.8,0) node[right,sig]{$D_{\k}$};
+  }
+  \coordinate (Ar) at (1.0,0.9);
+  \coordinate (Br) at (1.8,0.9);
+  \node[sig,left] at (Ar) {$A$}; \node[sig,right=2pt] at (Br) {$B$};
+  \draw[wire] (Ar) -- (Ar |- g3.input 1);
+  \draw[wire] (Br) -- (Br |- g3.input 2);
+  \foreach \k in {0,1,2,3} {
+    \draw[wire] (Ar |- g\k.input 1) -- (g\k.input 1);
+    \draw[wire] (Br |- g\k.input 2) -- (g\k.input 2);
+    \node[dot] at (Ar |- g\k.input 1) {};
+    \node[dot] at (Br |- g\k.input 2) {};
+  }
+  \node[sig,anchor=west] at (7.6,-0.0) {\small $D_0=\overline{A}\,\overline{B}$};
+  \node[sig,anchor=west] at (7.6,-1.6) {\small $D_1=\overline{A}\,B$};
+  \node[sig,anchor=west] at (7.6,-3.2) {\small $D_2=A\,\overline{B}$};
+  \node[sig,anchor=west] at (7.6,-4.8) {\small $D_3=A\,B$};
+\end{tikzpicture}
+\end{document}

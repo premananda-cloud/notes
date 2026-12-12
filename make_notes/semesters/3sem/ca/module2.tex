@@ -1,0 +1,972 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+
+\begin{document}
+
+\moduletitle{2}{Digital Logic Circuits}{%
+Logic gates and truth tables $\bullet$ Boolean algebra $\bullet$ Combinational circuits (adders, decoders,
+encoders, multiplexers, demultiplexers) $\bullet$ Karnaugh maps and don't-care conditions $\bullet$
+Sequential circuits and flip-flops $\bullet$ Registers, counters and memory units}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Overview and Syllabus Map}
+% =====================================================================
+Module 1 showed how data is stored as bits. This module shows how circuits \emph{process} bits:
+first circuits whose output depends only on the present inputs (\emph{combinational}), then circuits
+that also remember the past (\emph{sequential}). Everything in the processor of Modules~3 and~4
+is built from the parts introduced here.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{6.4cm}Y}
+\toprule
+\hdr \hc{Syllabus topic} & \hc{Where in this module} \\
+\midrule
+Logic gates and truth tables & Section~\ref{sec:gates} \\
+\rowcolor{RowAlt} Boolean algebra & Section~\ref{sec:boolean} \\
+Combinational circuits: half adder, full adder, decoders, encoder, multiplexers, demultiplexer & Section~\ref{sec:comb} \\
+\rowcolor{RowAlt} Simplification using Karnaugh maps and don't-care conditions & Section~\ref{sec:kmap} \\
+Sequential circuits: flip-flops with characteristic tables & Section~\ref{sec:seq} \\
+\rowcolor{RowAlt} Digital components: registers and memory units & Section~\ref{sec:components} \\
+Exam questions and practice & Sections~\ref{sec:exam} and~\ref{sec:practice} \\
+\bottomrule
+\end{tabularx}
+\caption{Syllabus coverage for Module 2.}
+\end{table}
+
+\begin{notebox}[{Supplementary material}]
+Items marked \emph{supplementary} are outside the syllabus list but are common in exams on this subject:
+product-of-sums, excitation tables, flip-flop conversions, counters, carry-lookahead and comparators.
+\end{notebox}
+
+% =====================================================================
+\section{Logic Gates and Truth Tables}\label{sec:gates}
+% =====================================================================
+A \emph{logic gate} is a circuit with one or more binary inputs and one binary output that implements
+a Boolean function. A \emph{truth table} lists the output for every input combination; a function of
+$n$ inputs has $2^n$ rows.
+
+\figpdf{fig-gate-symbols}{Symbols, names and expressions of the seven basic gates.}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{c c c c c c c c}
+\toprule
+\hdr \hc{A} & \hc{B} & \hc{AND} & \hc{OR} & \hc{NAND} & \hc{NOR} & \hc{XOR} & \hc{XNOR} \\
+\midrule
+0 & 0 & 0 & 0 & 1 & 1 & 0 & 1 \\
+\rowcolor{RowAlt} 0 & 1 & 0 & 1 & 1 & 0 & 1 & 0 \\
+1 & 0 & 0 & 1 & 1 & 0 & 1 & 0 \\
+\rowcolor{RowAlt} 1 & 1 & 1 & 1 & 0 & 0 & 0 & 1 \\
+\bottomrule
+\end{tabular}
+\caption{Truth tables of the two-input gates. NOT simply gives $\overline{A}$: $0\to1$, $1\to0$.}
+\end{table}
+
+\begin{tipbox}[{Reading the table quickly}]
+\begin{itemize}[nosep]
+  \item AND is 1 only when \emph{all} inputs are 1. OR is 0 only when \emph{all} inputs are 0.
+  \item NAND and NOR are AND and OR with the output inverted.
+  \item XOR is 1 when the inputs \emph{differ}; XNOR is 1 when they are \emph{equal} (an equality detector).
+  \item For more than two inputs, XOR gives 1 when an \emph{odd} number of inputs are 1 (this is a parity generator).
+\end{itemize}
+\end{tipbox}
+
+\subsection{Universal gates}
+NAND alone, or NOR alone, can build every other gate, so each is called a \emph{universal gate}. This is why
+integrated circuits are often built from a single gate type.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{l Y Y}
+\toprule
+\hdr \hc{Function} & \hc{Using NAND only} & \hc{Using NOR only} \\
+\midrule
+NOT $\overline{A}$ & $\overline{A\cdot A}$: tie both inputs together & $\overline{A+A}$: tie both inputs together \\
+\rowcolor{RowAlt} AND $A\cdot B$ & NAND followed by a NAND-as-NOT: $\overline{\overline{A\cdot B}\cdot\overline{A\cdot B}}$ & NOT each input, then NOR: $\overline{\overline{A}+\overline{B}}$ \\
+OR $A+B$ & NOT each input, then NAND: $\overline{\overline{A}\cdot\overline{B}}$ & NOR followed by a NOR-as-NOT: $\overline{\overline{A+B}+\overline{A+B}}$ \\
+\bottomrule
+\end{tabularx}
+\caption{Building NOT, AND and OR from a universal gate.}
+\end{table}
+
+\begin{warnbox}[{A common textbook slip}]
+$\text{NAND}(A,A)=\overline{A\cdot A}=\overline{A}$, which is a \textbf{NOT} gate, not a buffer. (The older notes
+labelled this a ``buffer''. A buffer gives $Y=A$ and needs two inverters.)
+\end{warnbox}
+
+\begin{lstlisting}[style=work,caption={XOR from four NAND gates: F = A xor B.}]
+  N1 = NAND(A, B)
+  N2 = NAND(A, N1)
+  N3 = NAND(B, N1)
+  F  = NAND(N2, N3)          (checked for all four input pairs)
+\end{lstlisting}
+
+% =====================================================================
+\section{Boolean Algebra}\label{sec:boolean}
+% =====================================================================
+Boolean algebra works with two values, $0$ and $1$, and three basic operations: AND ($\cdot$), OR ($+$) and
+NOT (overbar or $'$). Every law has a \emph{dual}: swap AND with OR and $0$ with $1$, and the law is
+still true.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{l Y Y}
+\toprule
+\hdr \hc{Law} & \hc{AND form} & \hc{OR form (dual)} \\
+\midrule
+Identity & $A\cdot1=A$ & $A+0=A$ \\
+\rowcolor{RowAlt} Null (annulment) & $A\cdot0=0$ & $A+1=1$ \\
+Idempotent & $A\cdot A=A$ & $A+A=A$ \\
+\rowcolor{RowAlt} Complement & $A\cdot\overline{A}=0$ & $A+\overline{A}=1$ \\
+Involution & \multicolumn{2}{l}{$\overline{\overline{A}}=A$} \\
+\rowcolor{RowAlt} Commutative & $A\cdot B=B\cdot A$ & $A+B=B+A$ \\
+Associative & $(AB)C=A(BC)$ & $(A+B)+C=A+(B+C)$ \\
+\rowcolor{RowAlt} Distributive & $A(B+C)=AB+AC$ & $A+BC=(A+B)(A+C)$ \\
+Absorption & $A(A+B)=A$ & $A+AB=A$ \\
+\rowcolor{RowAlt} Redundancy (useful) & $A(\overline{A}+B)=AB$ & $A+\overline{A}B=A+B$ \\
+Consensus & $(A+B)(\overline{A}+C)(B+C)=(A+B)(\overline{A}+C)$ & $AB+\overline{A}C+BC=AB+\overline{A}C$ \\
+\bottomrule
+\end{tabularx}
+\caption{Laws of Boolean algebra.}
+\end{table}
+
+\subsection{De Morgan's theorems}
+\[
+  \overline{A\cdot B}=\overline{A}+\overline{B}\qquad\qquad
+  \overline{A+B}=\overline{A}\cdot\overline{B}
+\]
+They extend to any number of variables: $\overline{A_1A_2\cdots A_n}=\overline{A_1}+\overline{A_2}+\dots+\overline{A_n}$.
+``Break the bar and change the operator.'' In circuit form, a NAND is an OR with inverted inputs and a NOR is an
+AND with inverted inputs, which is why bubbles can be moved from one side of a gate to the other.
+
+\begin{examtip}
+Prove De Morgan's theorem with a truth table: tabulate $\overline{A\cdot B}$ and $\overline{A}+\overline{B}$
+for all four input pairs and show the columns are identical. This is a standard 3--4 mark question.
+\end{examtip}
+
+\subsection{Algebraic simplification}
+\begin{lstlisting}[style=work,caption={Simplify F = A'B + AB + ABC' + A'B'C' (A' means NOT A).}]
+  F = A'B + AB + ABC' + A'B'C'
+    = B(A' + A + AC') + A'B'C'      factor B from the first three terms
+    = B(1 + AC') + A'B'C'           A' + A = 1
+    = B + A'B'C'                    1 + anything = 1
+    = B + A'C'                      redundancy: X + X'Y = X + Y, X = B
+\end{lstlisting}
+(All $8$ input combinations give the same value before and after, which confirms the result.)
+
+\subsection{Minterms, maxterms and canonical forms}
+For $n$ variables a \emph{minterm} is an AND of all $n$ variables, each complemented or not, which is $1$ for exactly one input
+combination. A \emph{maxterm} is an OR of all $n$ variables, which is $0$ for exactly one combination.
+Minterm $m_i$ and maxterm $M_i$ use the binary value of $i$ to decide which variables are complemented.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{c c c c l l}
+\toprule
+\hdr \hc{$A$} & \hc{$B$} & \hc{$C$} & \hc{$i$} & \hc{Minterm $m_i$} & \hc{Maxterm $M_i$} \\
+\midrule
+0 & 0 & 0 & 0 & $\overline{A}\,\overline{B}\,\overline{C}$ & $A+B+C$ \\
+\rowcolor{RowAlt} 0 & 0 & 1 & 1 & $\overline{A}\,\overline{B}\,C$ & $A+B+\overline{C}$ \\
+0 & 1 & 0 & 2 & $\overline{A}\,B\,\overline{C}$ & $A+\overline{B}+C$ \\
+\rowcolor{RowAlt} 0 & 1 & 1 & 3 & $\overline{A}\,B\,C$ & $A+\overline{B}+\overline{C}$ \\
+1 & 0 & 0 & 4 & $A\,\overline{B}\,\overline{C}$ & $\overline{A}+B+C$ \\
+\rowcolor{RowAlt} 1 & 0 & 1 & 5 & $A\,\overline{B}\,C$ & $\overline{A}+B+\overline{C}$ \\
+1 & 1 & 0 & 6 & $A\,B\,\overline{C}$ & $\overline{A}+\overline{B}+C$ \\
+\rowcolor{RowAlt} 1 & 1 & 1 & 7 & $A\,B\,C$ & $\overline{A}+\overline{B}+\overline{C}$ \\
+\bottomrule
+\end{tabular}
+\caption{Minterms and maxterms of three variables. Note $m_i=\overline{M_i}$.}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Sum of products (SOP)}: OR of the minterms where $F=1$, written $F=\sum m(\dots)$.
+  \item \textbf{Product of sums (POS)} (supplementary): AND of the maxterms where $F=0$, written $F=\prod M(\dots)$.
+\end{itemize}
+Example: the full-adder sum ($S=A\oplus B\oplus C$) is $1$ for rows $1,2,4,7$, so $S=\sum m(1,2,4,7)$.
+A circuit built straight from a SOP is a two-level \textbf{AND--OR} circuit. By De Morgan, the same SOP can be built
+using only NAND gates (\textbf{NAND--NAND}), which is the usual way to implement it.
+
+% =====================================================================
+\section{Combinational Circuits}\label{sec:comb}
+% =====================================================================
+In a \emph{combinational circuit} the outputs depend \textbf{only on the present inputs}: there is no memory and no
+feedback. The design procedure is: (1) state the problem, (2) list the inputs and outputs, (3) write the truth table,
+(4) derive a simplified expression (algebra or K-map, Section~\ref{sec:kmap}), (5) draw the gate circuit.
+
+\subsection{Half adder}
+Adds two bits $A$ and $B$ and produces a \emph{sum} and a \emph{carry}.
+
+\begin{minipage}{0.48\linewidth}
+\centering
+\begin{tabular}{c c c c}
+\toprule
+\hdr \hc{A} & \hc{B} & \hc{S} & \hc{C} \\
+\midrule
+0 & 0 & 0 & 0 \\
+\rowcolor{RowAlt} 0 & 1 & 1 & 0 \\
+1 & 0 & 1 & 0 \\
+\rowcolor{RowAlt} 1 & 1 & 0 & 1 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}{0.48\linewidth}
+\[
+  S=A\oplus B,\qquad C=A\cdot B
+\]
+One XOR gate and one AND gate.
+\end{minipage}
+
+\figpdf[width=0.5\linewidth]{fig-half-adder}{Half adder.}
+
+\subsection{Full adder}
+A half adder cannot accept a carry from the previous stage. A \emph{full adder} adds $A$, $B$ and a carry-in $C_{in}$.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{c c c c c}
+\toprule
+\hdr \hc{A} & \hc{B} & \hc{$C_{in}$} & \hc{S} & \hc{$C_{out}$} \\
+\midrule
+0 & 0 & 0 & 0 & 0 \\
+\rowcolor{RowAlt} 0 & 0 & 1 & 1 & 0 \\
+0 & 1 & 0 & 1 & 0 \\
+\rowcolor{RowAlt} 0 & 1 & 1 & 0 & 1 \\
+1 & 0 & 0 & 1 & 0 \\
+\rowcolor{RowAlt} 1 & 0 & 1 & 0 & 1 \\
+1 & 1 & 0 & 0 & 1 \\
+\rowcolor{RowAlt} 1 & 1 & 1 & 1 & 1 \\
+\bottomrule
+\end{tabular}
+\caption{Full-adder truth table.}
+\end{table}
+
+\[
+  S=A\oplus B\oplus C_{in},\qquad
+  C_{out}=AB+AC_{in}+BC_{in}=AB+(A\oplus B)\,C_{in}.
+\]
+The second form of $C_{out}$ shows the construction from two half adders and an OR gate.
+
+\figpdf{fig-full-adder}{Full adder made from two half adders and an OR gate.}
+
+\subsection{Ripple-carry adder}
+Chaining $n$ full adders, with each stage's carry-out feeding the next stage's carry-in, gives an $n$-bit adder.
+
+\figpdf{fig-ripple-adder}{4-bit ripple-carry adder.}
+
+It is simple, but the most significant sum bit must wait for the carry to travel through every stage, so the delay grows
+in proportion to $n$.
+
+\begin{notebox}[{Supplementary: carry-lookahead adder}]
+A carry-lookahead adder computes all carries in parallel from \emph{generate} $G_i=A_iB_i$ and \emph{propagate}
+$P_i=A_i\oplus B_i$ signals, using $C_{i+1}=G_i+P_iC_i$. Expanding:
+\begin{align*}
+C_1 &= G_0+P_0C_0\\
+C_2 &= G_1+P_1G_0+P_1P_0C_0\\
+C_3 &= G_2+P_2G_1+P_2P_1G_0+P_2P_1P_0C_0
+\end{align*}
+Each carry is a two-level AND--OR of the inputs, so the delay no longer depends on $n$ (at the cost of more gates).
+\end{notebox}
+
+\subsection{Half and full subtractor}
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{l Y Y}
+\toprule
+\hdr \hc{Circuit} & \hc{Difference} & \hc{Borrow} \\
+\midrule
+Half subtractor ($A-B$) & $D=A\oplus B$ & $B_{out}=\overline{A}\,B$ \\
+\rowcolor{RowAlt} Full subtractor ($A-B-B_{in}$) & $D=A\oplus B\oplus B_{in}$ & $B_{out}=\overline{A}B+\overline{A}B_{in}+BB_{in}$ \\
+\bottomrule
+\end{tabularx}
+\caption{Subtractors. The equations were checked for all input combinations.}
+\end{table}
+In practice a separate subtractor is rarely built: as in Module~1, $A-B=A+\overline{B}+1$, so an adder with XOR gates on the
+$B$ inputs (one control line selecting add or subtract and feeding $C_0$) does both.
+
+\subsection{Decoder}
+An $n$-to-$2^n$ \emph{decoder} activates exactly one of its $2^n$ outputs, the one whose number equals the binary input.
+Each output is a minterm of the inputs.
+
+\figpdf[width=0.85\linewidth]{fig-decoder}{2-to-4 decoder. A bubble on a gate input means that input is inverted.}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{c c c c c c}
+\toprule
+\hdr \hc{A} & \hc{B} & \hc{$D_0$} & \hc{$D_1$} & \hc{$D_2$} & \hc{$D_3$} \\
+\midrule
+0 & 0 & 1 & 0 & 0 & 0 \\
+\rowcolor{RowAlt} 0 & 1 & 0 & 1 & 0 & 0 \\
+1 & 0 & 0 & 0 & 1 & 0 \\
+\rowcolor{RowAlt} 1 & 1 & 0 & 0 & 0 & 1 \\
+\bottomrule
+\end{tabular}
+\caption{2-to-4 decoder truth table.}
+\end{table}
+
+A real decoder usually has an \emph{enable} input $E$: all outputs are $0$ unless $E=1$. Enable inputs let small decoders
+be combined into larger ones (a 3-to-8 decoder from two 2-to-4 decoders, using $A_2$ as the enable of each).
+Uses: memory address decoding, instruction decoding and 7-segment drivers.
+
+\textbf{Any function as a decoder plus OR gate.} Since each output is a minterm, a function in $\sum m$ form needs only an OR of
+the right outputs. A full adder uses a 3-to-8 decoder and two OR gates:
+\[
+  S=\sum m(1,2,4,7)=D_1+D_2+D_4+D_7,\qquad C_{out}=\sum m(3,5,6,7)=D_3+D_5+D_6+D_7 .
+\]
+
+\subsection{Encoder}
+An \emph{encoder} does the opposite of a decoder: $2^n$ input lines, $n$ output lines; the output is the binary number of the
+active input. A 4-to-2 encoder (only one input active at a time):
+\[
+  A_1=I_2+I_3,\qquad A_0=I_1+I_3 .
+\]
+It fails if two inputs are active (e.g.\ $I_1=I_2=1$ gives $11$, the code for $I_3$), and it cannot tell $I_0$ from ``no input''.
+
+A \textbf{priority encoder} fixes both: when several inputs are active the one with the \emph{highest} number wins, and a
+\emph{valid} output $V$ says whether any input is active.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{c c c c c c c}
+\toprule
+\hdr \hc{$I_3$} & \hc{$I_2$} & \hc{$I_1$} & \hc{$I_0$} & \hc{$A_1$} & \hc{$A_0$} & \hc{$V$} \\
+\midrule
+0 & 0 & 0 & 0 & X & X & 0 \\
+\rowcolor{RowAlt} 0 & 0 & 0 & 1 & 0 & 0 & 1 \\
+0 & 0 & 1 & X & 0 & 1 & 1 \\
+\rowcolor{RowAlt} 0 & 1 & X & X & 1 & 0 & 1 \\
+1 & X & X & X & 1 & 1 & 1 \\
+\bottomrule
+\end{tabular}
+\caption{4-input priority encoder (X = don't care).}
+\end{table}
+\[
+  A_1=I_2+I_3,\qquad A_0=I_3+I_1\overline{I_2},\qquad V=I_0+I_1+I_2+I_3 .
+\]
+
+\subsection{Multiplexer}
+A \emph{multiplexer} (MUX) selects one of $2^n$ data inputs and connects it to the single output, under control of $n$ select
+lines. It is a digitally controlled switch.
+
+\figpdf[width=0.85\linewidth]{fig-mux}{4-to-1 multiplexer.}
+
+A $2$-to-$1$ MUX has $Y=\overline{S}\,I_0+S\,I_1$.
+Uses: routing data between registers (the bus selection of Module~3), and implementing logic functions.
+
+\textbf{Implementing a function with a MUX.} A function of $n$ variables can be built with a $2^{n-1}$-to-1 MUX: connect $n-1$
+variables to the select lines and wire each data input to $0$, $1$, the last variable or its complement.
+The full adder with a 4-to-1 MUX ($S_1=A$, $S_0=B$):
+\begin{table}[H]
+\centering
+\begin{tabular}{c c c c}
+\toprule
+\hdr \hc{$A$} & \hc{$B$} & \hc{Data input for $S$} & \hc{Data input for $C_{out}$} \\
+\midrule
+0 & 0 & $C_{in}$ & $0$ \\
+\rowcolor{RowAlt} 0 & 1 & $\overline{C_{in}}$ & $C_{in}$ \\
+1 & 0 & $\overline{C_{in}}$ & $C_{in}$ \\
+\rowcolor{RowAlt} 1 & 1 & $C_{in}$ & $1$ \\
+\bottomrule
+\end{tabular}
+\caption{Data inputs $I_0,\dots,I_3$ that make a 4-to-1 MUX behave as a full adder.}
+\end{table}
+
+\subsection{Demultiplexer}
+A \emph{demultiplexer} (DEMUX) does the reverse of a MUX: one data input $D$ is sent to one of $2^n$ outputs chosen by $n$
+select lines; the other outputs stay $0$.
+\[
+  Y_0=D\overline{S_1}\,\overline{S_0},\quad Y_1=D\overline{S_1}S_0,\quad Y_2=DS_1\overline{S_0},\quad Y_3=DS_1S_0 .
+\]
+A DEMUX is exactly a decoder with the enable input used as the data input $D$, so the two are the same circuit.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{l Y Y}
+\toprule
+\hdr \hc{Device} & \hc{Inputs $\to$ outputs} & \hc{Main use} \\
+\midrule
+Decoder & $n\to2^n$, one-hot output & Address and instruction decoding \\
+\rowcolor{RowAlt} Encoder & $2^n\to n$ & Keyboard and interrupt encoding \\
+Multiplexer & $2^n$ data $+\,n$ select $\to1$ & Data selection, function generator \\
+\rowcolor{RowAlt} Demultiplexer & $1$ data $+\,n$ select $\to2^n$ & Routing one source to many destinations \\
+\bottomrule
+\end{tabularx}
+\caption{Summary of the standard combinational building blocks.}
+\end{table}
+
+\begin{notebox}[{Supplementary: magnitude comparator}]
+A comparator has outputs $A>B$, $A=B$ and $A<B$. For one bit: $(A>B)=A\overline{B}$, $(A=B)=\overline{A\oplus B}$ and
+$(A<B)=\overline{A}B$. For $n$ bits, compare from the most significant bit down; the first differing bit decides.
+\end{notebox}
+
+% =====================================================================
+\section{Simplification Using Karnaugh Maps}\label{sec:kmap}
+% =====================================================================
+A \emph{Karnaugh map} (K-map) is a picture of a truth table arranged so that cells which differ in one variable are
+\emph{neighbours}. Adjacent $1$s can then be grouped to remove variables by eye, which is faster than algebra for up to four
+variables.
+
+\figpdf{fig-kmap-layouts}{K-maps for 2, 3 and 4 variables; the small numbers are minterm numbers.}
+
+\begin{warnbox}[{Gray-code order}]
+Rows and columns are labelled \texttt{00, 01, 11, 10}, \textbf{not} \texttt{00, 01, 10, 11}. Only then do neighbouring cells
+differ in a single bit.
+\end{warnbox}
+
+\subsection{Grouping rules}
+\begin{enumerate}[nosep]
+  \item Group only $1$s (for a SOP answer), in rectangles of $1,2,4,8$ or $16$ cells (powers of two).
+  \item Groups may be as large as possible and may overlap; every $1$ must be in at least one group.
+  \item The map \textbf{wraps round}: the top and bottom edges are neighbours, as are the left and right edges, so the four
+        corners of a 4-variable map form one group.
+  \item Use as few groups as possible, each as large as possible.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{r l}
+\toprule
+\hdr \hc{Group size} & \hc{Variables eliminated} \\
+\midrule
+1 cell & none (full minterm) \\
+\rowcolor{RowAlt} 2 cells & 1 \\
+4 cells & 2 \\
+\rowcolor{RowAlt} 8 cells & 3 \\
+16 cells & 4 (the function is the constant $1$) \\
+\bottomrule
+\end{tabular}
+\caption{A group of $2^k$ cells removes $k$ variables.}
+\end{table}
+
+\textbf{Reading a group:} keep the variables that are the \emph{same} in every cell of the group, complement if the common
+value is $0$; drop the variables that change. Then OR the product terms.
+
+\subsection{Procedure}
+\begin{enumerate}[nosep]
+  \item Draw the map and enter the $1$s from the truth table or minterm list.
+  \item Circle the largest possible groups, starting with cells that can be covered in only one way.
+  \item Write one product term per group.
+  \item OR the terms together.
+\end{enumerate}
+
+\subsection{Worked examples}
+\textbf{Example 1.} $F(A,B,C)=\sum m(0,1,3,5,7)$.
+\figpdf[width=0.85\linewidth]{fig-kmap-ex-sop}{Example 1: $F=C+\overline{A}\,\overline{B}$.}
+
+\begin{warnbox}[{Check that no group covers a $0$}]
+A frequent error is to take $m_0,m_1,m_3$ as a group ``$\overline{A}$''. $\overline{A}$ would cover $m_2$ as well,
+and $m_2=0$. The four cells of a group must all be $1$ (or don't-care). The correct simplification is
+$F=C+\overline{A}\,\overline{B}$ (the older notes gave $\overline{A}+C$, which is wrong).
+\end{warnbox}
+
+\textbf{Example 2: wrap-around.} $F(A,B,C)=\sum m(0,2,3,6,7)$. The group $\{m_0,m_2\}$ crosses the left/right edge.
+\figpdf[width=0.85\linewidth]{fig-kmap-ex-wrap}{Example 2: $F=B+\overline{A}\,\overline{C}$.}
+
+\textbf{Example 3: four corners.} $F(A,B,C,D)=\sum m(0,2,5,7,8,10,13,15)$.
+\figpdf[width=0.85\linewidth]{fig-kmap-ex-corners}{Example 3: $F=BD+\overline{B}\,\overline{D}$ (an XNOR of $B$ and $D$).}
+
+\subsection{Don't-care conditions}
+Some input combinations never occur (for example a BCD digit above $9$) or their output is unimportant. They are marked
+\textbf{X} (or $d$) and may be treated as $0$ or $1$, whichever makes the groups larger. An X is \emph{never} forced into a
+group; if no group needs it, it is left alone.
+
+\textbf{Example 4.} $F(A,B,C,D)=\sum m(1,3,7,11,15)+d(0,2,5)$.
+\figpdf[width=0.85\linewidth]{fig-kmap-ex-dc}{Example 4: $F=\overline{A}\,\overline{B}+CD$, using the X cells at $m_0$ and $m_2$.}
+
+Without the don't-cares the best covering would need more and smaller groups. In Example~4 the X at $m_5$ is unused.
+
+\begin{notebox}[{Supplementary: product-of-sums from a K-map}]
+To get a POS answer, group the \textbf{0}s instead, read each group as a sum (a variable that is $0$ in the group appears
+\emph{uncomplemented}, one that is $1$ appears complemented), and AND the sums.
+For Example~2 the $0$s are $m_1,m_4,m_5$: groups $\{m_1,m_5\}$ and $\{m_4,m_5\}$ give
+$F=(B+\overline{C})(B+\overline{A})$, which equals $B+\overline{A}\,\overline{C}$.
+\end{notebox}
+
+\begin{examtip}
+Marks are awarded for: the correctly labelled map (Gray order), the groups drawn, the term for each group, and the final
+expression. State any wrap-around group explicitly. Check the answer by testing one or two minterms.
+\end{examtip}
+
+% =====================================================================
+\section{Sequential Circuits and Flip-Flops}\label{sec:seq}
+% =====================================================================
+In a \emph{sequential circuit} the outputs depend on the present inputs \textbf{and the stored state}. The memory is built from
+\emph{feedback}: an output is routed back to an input. The basic one-bit storage elements are \emph{latches} and
+\emph{flip-flops}.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{l Y Y}
+\toprule
+\hdr \hc{Feature} & \hc{Combinational} & \hc{Sequential} \\
+\midrule
+Output depends on & present inputs only & present inputs and previous state \\
+\rowcolor{RowAlt} Memory / feedback & none & yes \\
+Built from & gates & gates and flip-flops \\
+\rowcolor{RowAlt} Clock & not needed & usually (synchronous design) \\
+Examples & adder, decoder, MUX & register, counter, memory \\
+\bottomrule
+\end{tabularx}
+\caption{Combinational versus sequential circuits.}
+\end{table}
+
+\subsection{The SR latch}
+Two cross-coupled gates form the simplest memory element.
+
+\figpdf{fig-sr-latch}{SR latch built from NOR gates (active-high inputs) and from NAND gates (active-low inputs).}
+
+\begin{table}[H]
+\centering
+\begin{minipage}{0.48\linewidth}\centering
+\begin{tabular}{c c l}
+\toprule
+\hdr \hc{S} & \hc{R} & \hc{$Q(t+1)$} \\
+\midrule
+0 & 0 & $Q(t)$ (hold) \\
+\rowcolor{RowAlt} 0 & 1 & 0 (reset) \\
+1 & 0 & 1 (set) \\
+\rowcolor{RowAlt} 1 & 1 & invalid \\
+\bottomrule
+\end{tabular}
+
+\small NOR latch
+\end{minipage}\hfill
+\begin{minipage}{0.48\linewidth}\centering
+\begin{tabular}{c c l}
+\toprule
+\hdr \hc{$\overline{S}$} & \hc{$\overline{R}$} & \hc{$Q(t+1)$} \\
+\midrule
+1 & 1 & $Q(t)$ (hold) \\
+\rowcolor{RowAlt} 1 & 0 & 0 (reset) \\
+0 & 1 & 1 (set) \\
+\rowcolor{RowAlt} 0 & 0 & invalid \\
+\bottomrule
+\end{tabular}
+
+\small NAND latch
+\end{minipage}
+\caption{Behaviour of the two latches (both tables were confirmed by simulating the gates).}
+\end{table}
+
+\begin{warnbox}[{NAND latch inputs are active LOW}]
+In a cross-coupled \emph{NAND} latch the input that sets the latch is $\overline{S}=0$, and holding both inputs at $1$ means
+``hold''. The table with $S=1\Rightarrow$ set belongs to the NOR latch. The invalid state makes both outputs equal
+($0,0$ for NOR; $1,1$ for NAND), and if both inputs then return to the idle value together, the final state is unpredictable.
+\end{warnbox}
+
+\subsection{Clocked flip-flops}
+A latch reacts to its inputs at any time. In a synchronous system a \textbf{clock} decides \emph{when} the state may change.
+\begin{itemize}[nosep]
+  \item \textbf{Level-triggered (clocked latch)}: transparent for the whole time the clock is at its active level, so any glitch on
+        the input in that window gets through.
+  \item \textbf{Edge-triggered flip-flop}: samples its inputs only at one clock edge (positive: $0\to1$; negative: $1\to0$) and ignores
+        the inputs at all other times. A triangle on the clock pin marks an edge-triggered input.
+\end{itemize}
+
+\figpdf{fig-timing-edge}{A level-sensitive latch follows a glitch while the clock is high; an edge-triggered flip-flop does not.}
+
+\textbf{Master--slave} construction: two latches in series with opposite clock phases. While the clock is high the master follows the
+input and the slave holds; when the clock falls the master closes and the slave copies it. The output therefore changes only at one
+clock edge, and the input of the master can never race straight through to the output.
+
+\figpdf{fig-master-slave}{Master--slave D flip-flop.}
+
+\begin{notebox}[{Race-around in the JK flip-flop}]
+With $J=K=1$ a \emph{level-triggered} JK flip-flop toggles repeatedly for as long as the clock stays high (if the pulse is longer
+than the gate delay). Master--slave or edge-triggered construction removes this. A master--slave design does \emph{not} make the
+SR invalid input $S=R=1$ legal; it only removes the timing race.
+\end{notebox}
+
+\figpdf{fig-ff-symbols}{Block symbols of the four clocked flip-flops (the triangle marks the clock edge input).}
+
+\subsection{Characteristic tables and equations}
+A \emph{characteristic table} gives the next state $Q(t+1)$ for every combination of inputs and present state $Q(t)$.
+X marks a forbidden input combination.
+
+\begin{table}[H]
+\centering
+\begin{minipage}{0.48\linewidth}\centering
+\textbf{SR}\\[2pt]
+\begin{tabular}{c c c c}
+\toprule
+\hdr \hc{S} & \hc{R} & \hc{$Q(t)$} & \hc{$Q(t{+}1)$} \\
+\midrule
+0 & 0 & 0 & 0 \\
+\rowcolor{RowAlt} 0 & 0 & 1 & 1 \\
+0 & 1 & 0 & 0 \\
+\rowcolor{RowAlt} 0 & 1 & 1 & 0 \\
+1 & 0 & 0 & 1 \\
+\rowcolor{RowAlt} 1 & 0 & 1 & 1 \\
+1 & 1 & 0 & X \\
+\rowcolor{RowAlt} 1 & 1 & 1 & X \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}{0.48\linewidth}\centering
+\textbf{JK}\\[2pt]
+\begin{tabular}{c c c c}
+\toprule
+\hdr \hc{J} & \hc{K} & \hc{$Q(t)$} & \hc{$Q(t{+}1)$} \\
+\midrule
+0 & 0 & 0 & 0 \\
+\rowcolor{RowAlt} 0 & 0 & 1 & 1 \\
+0 & 1 & 0 & 0 \\
+\rowcolor{RowAlt} 0 & 1 & 1 & 0 \\
+1 & 0 & 0 & 1 \\
+\rowcolor{RowAlt} 1 & 0 & 1 & 1 \\
+1 & 1 & 0 & 1 \\
+\rowcolor{RowAlt} 1 & 1 & 1 & 0 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+
+\vspace{6pt}
+\begin{minipage}{0.48\linewidth}\centering
+\textbf{D}\\[2pt]
+\begin{tabular}{c c c}
+\toprule
+\hdr \hc{D} & \hc{$Q(t)$} & \hc{$Q(t{+}1)$} \\
+\midrule
+0 & 0 & 0 \\
+\rowcolor{RowAlt} 0 & 1 & 0 \\
+1 & 0 & 1 \\
+\rowcolor{RowAlt} 1 & 1 & 1 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}{0.48\linewidth}\centering
+\textbf{T}\\[2pt]
+\begin{tabular}{c c c}
+\toprule
+\hdr \hc{T} & \hc{$Q(t)$} & \hc{$Q(t{+}1)$} \\
+\midrule
+0 & 0 & 0 \\
+\rowcolor{RowAlt} 0 & 1 & 1 \\
+1 & 0 & 1 \\
+\rowcolor{RowAlt} 1 & 1 & 0 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Characteristic tables of the four flip-flops.}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{l l Y}
+\toprule
+\hdr \hc{Flip-flop} & \hc{Characteristic equation} & \hc{In words} \\
+\midrule
+SR & $Q(t{+}1)=S+\overline{R}\,Q(t)$, with $SR=0$ & set, reset or hold; $S=R=1$ forbidden \\
+\rowcolor{RowAlt} D & $Q(t{+}1)=D$ & copies $D$ (a one-bit delay) \\
+JK & $Q(t{+}1)=J\overline{Q(t)}+\overline{K}\,Q(t)$ & like SR, but $J=K=1$ toggles \\
+\rowcolor{RowAlt} T & $Q(t{+}1)=T\oplus Q(t)$ & $T=1$ toggles, $T=0$ holds \\
+\bottomrule
+\end{tabularx}
+\caption{Characteristic equations.}
+\end{table}
+
+\begin{notebox}[{Supplementary: asynchronous preset and clear}]
+Many flip-flops also have \emph{preset} (force $Q=1$) and \emph{clear} (force $Q=0$) inputs that act immediately, regardless of the
+clock. They are used to put a register or counter into a known state at start-up.
+\end{notebox}
+
+\subsection{Supplementary: excitation tables and conversions}
+An \emph{excitation table} answers the design question: given the wanted change $Q(t)\to Q(t{+}1)$, which input must be applied?
+
+\begin{table}[H]
+\centering
+\begin{tabular}{c c c c c c c c}
+\toprule
+\hdr \hc{$Q(t)$} & \hc{$Q(t{+}1)$} & \hc{S} & \hc{R} & \hc{J} & \hc{K} & \hc{D} & \hc{T} \\
+\midrule
+0 & 0 & 0 & X & 0 & X & 0 & 0 \\
+\rowcolor{RowAlt} 0 & 1 & 1 & 0 & 1 & X & 1 & 1 \\
+1 & 0 & 0 & 1 & X & 1 & 0 & 1 \\
+\rowcolor{RowAlt} 1 & 1 & X & 0 & X & 0 & 1 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Excitation tables (derived from the characteristic tables; X = don't care).}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{l l Y}
+\toprule
+\hdr \hc{Build this} & \hc{From this} & \hc{Inputs} \\
+\midrule
+D & SR & $S=D,\ R=\overline{D}$ \\
+\rowcolor{RowAlt} T & SR & $S=T\overline{Q},\ R=TQ$ \\
+JK & SR & $S=J\overline{Q},\ R=KQ$ \\
+\rowcolor{RowAlt} D & JK & $J=D,\ K=\overline{D}$ \\
+T & JK & $J=K=T$ \\
+\rowcolor{RowAlt} T & D & $D=T\oplus Q$ \\
+JK & D & $D=J\overline{Q}+\overline{K}\,Q$ \\
+\bottomrule
+\end{tabularx}
+\caption{Flip-flop conversions. Each row was verified by simulating all input and state combinations.}
+\end{table}
+
+% =====================================================================
+\section{Digital Components: Registers, Counters and Memory}\label{sec:components}
+% =====================================================================
+
+\subsection{Registers}
+A \emph{register} is a group of flip-flops holding an $n$-bit word. The simplest one is $n$ D flip-flops sharing one clock:
+all $n$ bits are stored together on the clock edge.
+
+\textbf{Parallel load with a control.} To store a new value only when wanted, a 2-to-1 MUX in front of each flip-flop chooses
+between the input bit and the flip-flop's own output (hold):
+\[
+  D_i = L\cdot I_i + \overline{L}\cdot Q_i ,
+\]
+where $L$ is the \emph{load} control. $L=1$: the register loads $I$ on the next clock edge; $L=0$: it keeps its value.
+This is how the registers of the basic computer in Module~3 work.
+
+\subsection{Shift registers}
+A \emph{shift register} moves its contents one place on every clock pulse. The four ways of loading and reading are named by input
+and output type:
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{l l Y}
+\toprule
+\hdr \hc{Type} & \hc{Name} & \hc{Typical use} \\
+\midrule
+SISO & serial in, serial out & delay line \\
+\rowcolor{RowAlt} SIPO & serial in, parallel out & receiver: serial line $\to$ word \\
+PISO & parallel in, serial out & transmitter: word $\to$ serial line \\
+\rowcolor{RowAlt} PIPO & parallel in, parallel out & ordinary register \\
+\bottomrule
+\end{tabularx}
+\caption{Shift-register types.}
+\end{table}
+
+\figpdf{fig-shift-register}{4-bit shift register: serial input, serial and parallel outputs.}
+
+Shifting a binary number left by one place multiplies it by $2$; shifting right divides it by $2$ (Module~3, shift micro-operations).
+A \emph{bidirectional} or \emph{universal} shift register adds MUXes so that the same register can hold, shift left, shift right or load in parallel.
+
+\subsection{Counters (supplementary)}
+A \emph{counter} is a register that steps through a fixed sequence of states on each clock pulse. $n$ flip-flops give a
+modulo-$2^n$ binary counter.
+
+\figpdf{fig-ripple-counter}{4-bit asynchronous (ripple) counter from T flip-flops with $T=1$.}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{c c c c c}
+\toprule
+\hdr \hc{Clock pulse} & \hc{$Q_3$} & \hc{$Q_2$} & \hc{$Q_1$} & \hc{$Q_0$} \\
+\midrule
+0 & 0 & 0 & 0 & 0 \\
+\rowcolor{RowAlt} 1 & 0 & 0 & 0 & 1 \\
+2 & 0 & 0 & 1 & 0 \\
+\rowcolor{RowAlt} 3 & 0 & 0 & 1 & 1 \\
+4 & 0 & 1 & 0 & 0 \\
+\rowcolor{RowAlt} $\vdots$ & \multicolumn{4}{c}{\dots} \\
+15 & 1 & 1 & 1 & 1 \\
+\rowcolor{RowAlt} 16 & 0 & 0 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Count sequence of the 4-bit counter; it wraps to $0000$ after $15$.}
+\end{table}
+
+\begin{itemize}[nosep]
+  \item \textbf{Ripple (asynchronous):} each flip-flop is clocked by the previous one; simple, but the delays add up, so the
+        outputs settle one after another and the maximum clock speed is low.
+  \item \textbf{Synchronous:} all flip-flops share one clock and extra gates decide which ones toggle; faster and glitch-free.
+  \item \textbf{Frequency division:} stage $i$ outputs a square wave of frequency $f_{clk}/2^{\,i+1}$, so $Q_3$ of a 4-bit counter
+        divides the clock by $16$.
+\end{itemize}
+
+\subsection{Memory units}
+A \emph{memory unit} is a collection of storage cells together with the circuits to move information in and out. It stores
+$2^k$ \emph{words} of $n$ bits each, selected by a $k$-bit \textbf{address}.
+
+\figpdf[width=0.5\linewidth]{fig-memory-unit}{Memory unit: $k$ address lines, $n$ data lines each way, read and write controls.}
+
+\begin{itemize}[nosep]
+  \item \textbf{Capacity} $=2^k\times n$ bits; $k=\log_2(\text{number of words})$.
+  \item \textbf{Read:} apply the address, activate Read; the word appears on the data-out lines (contents unchanged).
+  \item \textbf{Write:} apply the address and the data, activate Write; the word at that address is replaced.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{l c r r}
+\toprule
+\hdr \hc{Organisation} & \hc{Address lines $k$} & \hc{Total bits} & \hc{Bytes} \\
+\midrule
+$128\times8$ & 7 & 1\,024 & 128 \\
+\rowcolor{RowAlt} $1\text{K}\times8$ & 10 & 8\,192 & 1\,024 \\
+$4\text{K}\times8$ & 12 & 32\,768 & 4\,096 \\
+\rowcolor{RowAlt} $16\text{K}\times32$ & 14 & 524\,288 & 65\,536 \\
+$64\text{K}\times16$ & 16 & 1\,048\,576 & 131\,072 \\
+\bottomrule
+\end{tabular}
+\caption{Address lines and capacity for common memory sizes ($1\text{K}=2^{10}$).}
+\end{table}
+
+\subsubsection{RAM and ROM}
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{l Y Y}
+\toprule
+\hdr \hc{} & \hc{SRAM (static)} & \hc{DRAM (dynamic)} \\
+\midrule
+Cell & flip-flop (about 6 transistors) & one transistor and one capacitor \\
+\rowcolor{RowAlt} Refresh needed & no & yes, the capacitor leaks \\
+Speed & faster & slower \\
+\rowcolor{RowAlt} Cost and density & expensive, low density & cheap, high density \\
+Typical use & cache memory & main memory \\
+\bottomrule
+\end{tabularx}
+\caption{Two kinds of random-access memory (both are volatile).}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{l Y}
+\toprule
+\hdr \hc{ROM type} & \hc{How it is programmed} \\
+\midrule
+Mask ROM & wired at the factory; cannot be changed \\
+\rowcolor{RowAlt} PROM & programmed once by the user (fuses blown) \\
+EPROM & erased with ultraviolet light, then reprogrammed \\
+\rowcolor{RowAlt} EEPROM & erased and written electrically, byte by byte \\
+Flash & EEPROM erased in blocks; used in SSDs, USB drives \\
+\bottomrule
+\end{tabularx}
+\caption{Read-only memories (non-volatile). ROM holds fixed programs such as the start-up firmware.}
+\end{table}
+
+\subsubsection{Memory expansion and address decoding}
+To build a larger memory from smaller chips, the upper address bits select a chip through a decoder and the lower bits go to every
+chip. Example: a $4\text{K}\times8$ memory from four $1\text{K}\times8$ chips. The memory needs $12$ address lines; each chip
+needs $10$ ($A_9$--$A_0$); the other two ($A_{11},A_{10}$) feed a 2-to-4 decoder whose outputs are the chip-select signals.
+
+\figpdf{fig-memory-expansion}{$4\text{K}\times8$ memory from four $1\text{K}\times8$ chips.}
+
+\begin{examtip}
+\textbf{Number of chips} $=\dfrac{\text{required words}}{\text{chip words}}\times\dfrac{\text{required word length}}{\text{chip word length}}$
+
+\textbf{Address bits for the decoder} $=k_{\text{memory}}-k_{\text{chip}}$
+\end{examtip}
+
+% =====================================================================
+\section{Quick Reference}
+% =====================================================================
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{l Y}
+\toprule
+\hdr \hc{Topic} & \hc{Key facts} \\
+\midrule
+Universal gates & NAND and NOR; $\text{NAND}(A,A)=\overline{A}$ \\
+\rowcolor{RowAlt} De Morgan & $\overline{AB}=\overline{A}+\overline{B}$,\quad $\overline{A+B}=\overline{A}\,\overline{B}$ \\
+Half adder & $S=A\oplus B,\ C=AB$ \\
+\rowcolor{RowAlt} Full adder & $S=A\oplus B\oplus C_{in},\ C_{out}=AB+C_{in}(A\oplus B)$ \\
+Decoder & $n\to2^n$; each output is a minterm \\
+\rowcolor{RowAlt} Multiplexer & $2^n\to1$, $Y=\sum(\text{select minterm})\cdot I$ \\
+K-map group of $2^k$ & eliminates $k$ variables; wraps round edges \\
+\rowcolor{RowAlt} SR / D & $Q^+=S+\overline{R}Q$ \quad/\quad $Q^+=D$ \\
+JK / T & $Q^+=J\overline{Q}+\overline{K}Q$ \quad/\quad $Q^+=T\oplus Q$ \\
+\rowcolor{RowAlt} Register load & $D_i=L\,I_i+\overline{L}\,Q_i$ \\
+Memory & $2^k$ words $\times\ n$ bits; chips $=\frac{\text{words}}{\text{chip words}}\times\frac{n}{\text{chip width}}$ \\
+\bottomrule
+\end{tabularx}
+\caption{Formula sheet for Module 2.}
+\end{table}
+
+% =====================================================================
+\section{Common Mistakes}
+% =====================================================================
+\begin{warnbox}[{Check these before submitting an answer}]
+\begin{itemize}[nosep]
+  \item Labelling K-map rows or columns \texttt{00 01 10 11} instead of Gray order.
+  \item Grouping cells that include a $0$, or groups that are not rectangles or not a power of two.
+  \item Forgetting the wrap-around groups (edges and four corners).
+  \item Treating X as a $1$ everywhere. Use it only where it enlarges a group.
+  \item Reading NAND-latch inputs as active high.
+  \item Using $S=R=1$ or the equivalent invalid state in a design.
+  \item Confusing a latch (level) with a flip-flop (edge) in timing questions.
+  \item Mixing up decoder and encoder (one-hot output versus binary output).
+\end{itemize}
+\end{warnbox}
+
+% =====================================================================
+\section{Likely Exam Questions}\label{sec:exam}
+% =====================================================================
+\begin{examtip}[{Short answer}]
+\begin{enumerate}[nosep]
+  \item Why are NAND and NOR called universal gates? Realise AND, OR and NOT using only NAND gates.
+  \item State and prove De Morgan's theorems.
+  \item Differentiate combinational and sequential circuits.
+  \item Distinguish a latch from a flip-flop. What is a race-around condition and how is it avoided?
+  \item What is a don't-care condition and how is it used in a K-map?
+  \item Differentiate SRAM and DRAM; list the ROM types.
+\end{enumerate}
+\end{examtip}
+
+\begin{examtip}[{Long answer}]
+\begin{enumerate}[nosep]
+  \item Design a full adder (truth table, simplified expressions, circuit). Show it built from two half adders.
+  \item Design a 2-to-4 or 3-to-8 decoder. Implement a given function using a decoder and OR gates.
+  \item Explain the 4-to-1 multiplexer; implement a three-variable function with it.
+  \item Simplify a 3- or 4-variable function (with don't cares) using a K-map.
+  \item Draw an SR / JK / D / T flip-flop with its characteristic table and equation.
+  \item Explain a 4-bit shift register (or a ripple counter) with its operation. Describe memory-chip expansion.
+\end{enumerate}
+\end{examtip}
+
+% =====================================================================
+\section{Practice Problems}\label{sec:practice}
+% =====================================================================
+\begin{enumerate}
+  \item Prove, with a truth table, that $\overline{A\cdot B}=\overline{A}+\overline{B}$. Simplify $(A+B)(A+\overline{B})$.
+  \item Simplify $F=\overline{A}BC+\overline{A}B\overline{C}+\overline{A}\,\overline{B}C$ using Boolean algebra.
+  \item Give $S$ and $C_{out}$ of a full adder for $A=B=C_{in}=1$, and write $S$ and $C_{out}$ as sums of minterms.
+  \item Simplify $F(A,B,C)=\sum m(0,2,3,6,7)$ with a K-map.
+  \item Simplify $F(A,B,C,D)=\sum m(0,1,2,5,8,9,10)$ with a K-map.
+  \item Simplify $F(A,B,C)=\sum m(2,3,4,5)+d(6,7)$.
+  \item Implement $F=\sum m(1,2,4,7)$ with a $4$-to-$1$ multiplexer, using $A$ and $B$ as the select lines.
+  \item Write the characteristic table of the JK flip-flop and show how to make a T flip-flop from it.
+  \item A 4-bit ripple counter is clocked at $64\ \text{kHz}$. What is the frequency at $Q_3$?
+  \item Memory: (a) how many address lines does a $16\text{K}\times32$ memory need, and what is its capacity in bytes? (b) How many
+        $2\text{K}\times8$ chips build an $8\text{K}\times16$ memory, and which address lines drive the decoder?
+\end{enumerate}
+
+\subsection*{Answers}
+\Needspace{14\baselineskip}
+\begin{enumerate}[nosep]
+  \item Both columns of the truth table read $1,1,1,0$ for $(A,B)=(0,0),(0,1),(1,0),(1,1)$.
+        $(A+B)(A+\overline{B})=A+B\overline{B}=A+0=A$.
+  \item $F=\overline{A}B(C+\overline{C})+\overline{A}\,\overline{B}C=\overline{A}B+\overline{A}\,\overline{B}C
+        =\overline{A}(B+\overline{B}C)=\overline{A}(B+C)$.
+  \item $S=1\oplus1\oplus1=1$, $C_{out}=1$. $S=\sum m(1,2,4,7)$, $C_{out}=\sum m(3,5,6,7)$.
+  \item $F=B+\overline{A}\,\overline{C}$ (group $\{m_2,m_3,m_6,m_7\}$ and the wrap-around pair $\{m_0,m_2\}$).
+  \item $F=\overline{B}\,\overline{C}+\overline{B}\,\overline{D}+\overline{A}\,\overline{C}D$.
+        ($\overline{B}\,\overline{C}$ covers $0,1,8,9$; $\overline{B}\,\overline{D}$ covers $0,2,8,10$; $\overline{A}\,\overline{C}D$ covers $1,5$.)
+  \item $F=A+B$ (groups $\{m_4,m_5,m_6,m_7\}$ and $\{m_2,m_3,m_6,m_7\}$, using both X cells).
+  \item $I_0=C,\ I_1=\overline{C},\ I_2=\overline{C},\ I_3=C$ (this is the XOR of $A,B,C$).
+  \item Table in Section~\ref{sec:seq}. Connect $J$ and $K$ together and call the common input $T$: $T=0$ holds, $T=1$ toggles.
+  \item $Q_3$ divides by $2^4=16$: $64/16=4\ \text{kHz}$.
+  \item (a) $14$ lines; $16\text{K}\times32=524\,288$ bits $=65\,536$ bytes ($64$~KB).
+        (b) $\frac{8\text{K}}{2\text{K}}\times\frac{16}{8}=4\times2=8$ chips; the memory has $13$ address lines, each chip uses $11$, so
+        $A_{12},A_{11}$ feed a 2-to-4 decoder (each output selects a pair of chips side by side).
+\end{enumerate}
+
+% =====================================================================
+\section{References}
+% =====================================================================
+\begin{enumerate}[nosep]
+  \item M. Morris Mano, \emph{Computer System Architecture}, Pearson (Ch.~1: Digital Logic Circuits and Ch.~2: Digital Components).
+  \item V. Rajaraman and T. Radhakrishnan, \emph{An Introduction to Digital Computer Design}, PHI.
+  \item W. Stallings, \emph{Computer Organization and Architecture: Designing for Performance}, PHI (Appendix on digital logic).
+\end{enumerate}
+
+\end{document}

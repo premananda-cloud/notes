@@ -1,0 +1,26 @@
+% 4K x 8 memory built from four 1K x 8 chips and a 2-to-4 decoder
+\documentclass[tikz,border=6pt]{standalone}
+\input{diagram-common}
+\begin{document}
+\begin{tikzpicture}
+  \foreach \i/\y/\rng in {0/0/{000--3FF}, 1/-2.0/{400--7FF}, 2/-4.0/{800--BFF}, 3/-6.0/{C00--FFF}} {
+    \node[blk,minimum width=30mm,minimum height=16mm] (c\i) at (8.0,\y) {\textbf{RAM chip \i}\\1K $\times$ 8\\{\scriptsize addresses \rng\ (hex)}};
+  }
+  % decoder
+  \node[blk,minimum width=22mm,minimum height=40mm,fill=ModOrange!8,draw=ModOrange] (d) at (2.4,-3.0) {\textbf{2-to-4}\\decoder};
+  \draw[wire,<-] ([yshift=5mm]d.west) -- ++(-1.5,0) node[left,sig]{$A_{11}$};
+  \draw[wire,<-] ([yshift=-5mm]d.west) -- ++(-1.5,0) node[left,sig]{$A_{10}$};
+  \foreach \i in {0,1,2,3} {
+    \draw[wire,->] ([yshift={(1.5-\i)*0.9cm}]d.east) -- ++(1.0,0) |- ([yshift=3mm]c\i.west);
+    \node[font=\scriptsize,anchor=south west] at ([yshift={(1.5-\i)*0.9cm},xshift=1pt]d.east) {$D_{\i}$};
+    \node[font=\scriptsize,anchor=south east] at ([yshift=3mm]c\i.west) {CS};
+  }
+  % shared lines on the right
+  \draw[wire,ModBlue] (10.5,0.9) -- (10.5,-6.9);
+  \foreach \i in {0,1,2,3} {
+    \draw[wire,ModBlue] (c\i.east) -- (10.5,0 |- c\i.east);
+    \node[dot,ModBlue] at (10.5,0 |- c\i.east) {};
+  }
+  \node[sig,text=ModBlue,anchor=north west,align=left] at (10.7,-3.0) {$A_9\dots A_0$\\data bus (8 bits)\\Read / Write\\[2pt]\scriptsize shared by every chip};
+\end{tikzpicture}
+\end{document}

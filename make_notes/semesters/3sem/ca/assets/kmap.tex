@@ -1,0 +1,27 @@
+% Karnaugh-map drawing helpers.  Cell (r,c) is the cell in row r, column c (0-based, display order).
+%   \kmapframe{rows}{cols}{row labels}{col labels}{corner label}
+%   \kmapvals{cols}{values}      cell values, row-major
+%   \kmapmin{cols}{numbers}      small minterm numbers, row-major
+%   \kgroup[inset]{colour}{r1}{c1}{r2}{c2}   rectangular group
+%   \kcell{colour}{r}{c}         single dashed cell box (used for wrap-around groups)
+\newcommand{\kmapframe}[5]{%
+  \foreach \lab [count=\i from 0] in {#3} {\node[font=\ttfamily\small,anchor=east] at (-0.12,-\i-0.5) {\lab};}
+  \foreach \lab [count=\i from 0] in {#4} {\node[font=\ttfamily\small,anchor=south] at (\i+0.5,0.12) {\lab};}
+  \draw[thick,ModBlue] (0,0) rectangle (#2,-#1);
+  \foreach \i in {1,...,\numexpr#2-1\relax} {\draw[ModBlue!45] (\i,0) -- (\i,-#1);}
+  \foreach \i in {1,...,\numexpr#1-1\relax} {\draw[ModBlue!45] (0,-\i) -- (#2,-\i);}
+  \draw[ModBlue!60] (0,0) -- (-0.95,0.62);
+  \node[font=\small,anchor=east] at (-0.1,0.52) {#5};
+}
+\newcommand{\kmapvals}[2]{%
+  \foreach \v [count=\i from 0] in {#2} {%
+    \pgfmathtruncatemacro{\r}{int(\i/#1)}\pgfmathtruncatemacro{\c}{mod(\i,#1)}%
+    \node[font=\Large\bfseries] at (\c+0.5,-\r-0.5) {\v};}}
+\newcommand{\kmapmin}[2]{%
+  \foreach \v [count=\i from 0] in {#2} {%
+    \pgfmathtruncatemacro{\r}{int(\i/#1)}\pgfmathtruncatemacro{\c}{mod(\i,#1)}%
+    \node[font=\scriptsize,text=black!55,anchor=north east,inner sep=1.5pt] at (\c+1,-\r) {\v};}}
+\newcommand{\kgroup}[6][0.08]{%
+  \draw[#2,very thick,rounded corners=6pt,fill=#2!14] ({#4+#1},{-#3-#1}) rectangle ({#6+1-#1},{-#5-1+#1});}
+\newcommand{\kcell}[3]{%
+  \draw[#1,very thick,dashed,rounded corners=6pt,fill=#1!14] ({#3+0.08},{-#2-0.08}) rectangle ({#3+0.92},{-#2-0.92});}
