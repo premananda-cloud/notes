@@ -67,7 +67,7 @@ Packages used by the preamble: `tikz` (+ libraries), `pgfgantt`, `tcolorbox`, `l
 | `module2.tex` | 2. Operating System Structures | Draft ready | Services, system calls (with C examples), system programs, monolithic baseline, microkernel, client-server; layered, hybrid, VM and boot tagged supplementary; solved syscall-count and IPC-cost numericals |
 | `module3.tex` | 3. Process Management | Draft ready | Rewritten: process concept and operations, threads with the three models, multicore and Amdahl's law, FCFS/SJF/SRTF/priority/RR/MLQ/MLFQ with computed Gantt charts, synchronisation (Peterson, semaphores, classic problems), deadlocks (Banker's, detection); 10 solved numericals |
 | `module4.tex` | 4. Memory Management | Draft ready | Address binding added; contiguous allocation with corrected fit algorithms; paging (TLB, two-level tables); segmentation; demand paging and corrected EAT; FIFO/OPT/LRU/second-chance with generated frame tables and a Belady plot; frame allocation and thrashing tagged supplementary; 14 solved numericals |
-| `module5.tex` | 5. File, I/O, Device Management and Security | To do | Add file servers, device drivers and the I/O stack, policy enforcement; fix contiguous-allocation and Bell-LaPadula examples |
+| `module5.tex` | 5. File, I/O, Device Management and Security | Draft ready | File concept, access methods, directory structures, allocation and free space, **file servers** (new), I/O methods and **device drivers** (new), six disk-scheduling algorithms with generated head-movement plots, protection, authentication and authorisation, **policy enforcement** and reference monitor (new); 13 solved numericals |
 
 Syllabus topics per module are in `IntrotoOs.pdf` (the course outline).
 
@@ -168,6 +168,12 @@ output/*
 - Page-replacement tables and the Belady plot are generated from a simulation, then cross-checked. Frame allocation, thrashing and the working-set model are tagged supplementary.
 
 **Module 5**
-- Contiguous allocation of a 200 KB file in 4 KB blocks uses exactly 50 blocks: internal fragmentation is 0, and the rest of the hole stays free.
-- Bell-LaPadula example contradicted its own rule: a Secret subject may write to Secret and Top Secret, not downward.
-- Missing syllabus topics: file servers, device drivers and the I/O stack, policy enforcement.
+- Contiguous allocation of a 200 KB file in 4 KB blocks uses exactly 50 blocks: internal fragmentation is 0, and the rest of the hole stays free as external space (the old notes counted 124 KB as internal fragmentation).
+- The Bell-LaPadula example contradicted its own rule. Correct rules: no read up, no write down; a Secret subject reads U, C, S and writes S, TS (not downward).
+- Missing syllabus topics added: file servers (remote file access, stateless vs stateful, caching), device drivers and the layered I/O stack with the life cycle of a blocking read, and policy enforcement (reference monitor, enforcement mechanisms).
+- The old access-matrix and directory-evolution passages were garbled and are rewritten; the old table of contents was empty; it is now generated automatically.
+- Direct access was described as keeping "no pointer"; it actually uses a relative block number.
+- SSD "seek 0.1 ms" was wrong: an SSD has no seek time, only an access time of about 0.1 ms.
+- The disk-capacity question needed an assumption (each platter has two surfaces); it is now stated. C-SCAN/C-LOOK totals count the return jump, and the convention is stated.
+- The disk-scheduling totals in the old notes were verified and are correct; all head-movement figures are now generated from a simulation.
+

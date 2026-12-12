@@ -1,0 +1,1457 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+
+\begin{document}
+
+\moduletitle{5}{File, I/O, Device Management and Security}{%
+File concept, file access methods, directory structures, file system implementation and file servers $\cdot$
+I/O hardware, device drivers and device management $\cdot$ Disk scheduling algorithms $\cdot$
+Protection, authentication and authorisation, policy enforcement}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{File Concept}
+% =====================================================================
+
+\subsection{What Is a File?}
+A \textbf{file} is a named collection of related information recorded on secondary storage. It is the smallest unit of logical storage that the user can see: to the user, data is written to secondary storage only inside a file.
+A file represents two things:
+\begin{itemize}
+\item \textbf{data}: text, source or executable programs, images, audio, video, and so on;
+\item \textbf{metadata}: information \emph{about} the file (name, size, owner, permissions, timestamps).
+\end{itemize}
+The OS maps each file onto physical storage devices; the part of the OS that does this is the \textbf{file system}.
+
+\subsection{File Attributes}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Attribute} & \hc{Description} & \hc{Example} \\
+Name & The human-readable symbolic name & \code{report.docx} \\
+\rowcolor{RowAlt}Identifier & A unique tag, usually a number, that identifies the file inside the file system (the inode number in UNIX) & 12345 \\
+Type & Needed in systems that support several kinds of file & \code{.txt}, \code{.exe}, \code{.jpg} \\
+\rowcolor{RowAlt}Location & Pointer to the device and to the blocks holding the file & block 1024 onwards \\
+Size & Current size of the file (and possibly the maximum allowed) & 2\,456\,789 bytes \\
+\rowcolor{RowAlt}Protection & Access-control information: who may read, write or execute & \code{rw-r--r--} \\
+Time, date, user & Creation, last modification and last use; the owner & 2026-01-15 10:30, \code{student} \\
+\end{tabularx}
+\end{center}
+This information is kept in the directory structure on the same disk, in an entry for the file (in UNIX, the \textbf{inode}).
+
+\subsection{File Operations}
+The OS provides system calls to \textbf{create}, \textbf{write}, \textbf{read}, \textbf{reposition} (seek), \textbf{delete} and \textbf{truncate} a file.
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l l Y}
+\hdr \hc{Operation} & \hc{UNIX system call} & \hc{What it does} \\
+Create & \code{open()} with \code{O\_CREAT} (older: \code{creat()}) & Finds space for the file and adds a directory entry \\
+\rowcolor{RowAlt}Open & \code{open()} & Searches the directory, copies the entry into the open-file table and returns a file descriptor \\
+Read & \code{read()} & Reads data at the current file position and advances it \\
+\rowcolor{RowAlt}Write & \code{write()} & Writes data at the current file position and advances it \\
+Seek (reposition) & \code{lseek()} & Changes the current file position; no I/O takes place \\
+\rowcolor{RowAlt}Close & \code{close()} & Releases the open-file table entry \\
+Delete & \code{unlink()} & Removes the directory entry; the space is freed when the last link is gone \\
+\rowcolor{RowAlt}Truncate & \code{truncate()} & Erases the contents, or shortens the file, keeping the attributes \\
+Rename & \code{rename()} & Changes the file's name \\
+\end{tabularx}
+\end{center}
+
+\subsection{Open-File Tables}
+Searching the directory on every read or write would be too slow, so the file is \textbf{opened} first. The OS keeps two levels of tables (Figure~\ref{fig:openfiles}):
+\begin{itemize}
+\item a \textbf{per-process open-file table}: one entry per open file, holding the current \textbf{file pointer} (position) and the access mode; the index into it is the \textbf{file descriptor} returned by \code{open()};
+\item a \textbf{system-wide open-file table}: one entry per open file, holding a copy of the file's inode (including the disk location) and an \textbf{open count}, the number of processes that currently have the file open. When the count drops to zero, the entry is removed.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{t/.style={draw=ModBlue,minimum width=2.9cm,minimum height=0.55cm,font=\scriptsize,fill=ModBlue!6}}
+  \node[font=\bfseries\small] at (0,3.6) {Process A: descriptors};
+  \node[t] (a0) at (0,3.0) {0  \ stdin};
+  \node[t] (a1) at (0,2.45) {1  \ stdout};
+  \node[t] (a3) at (0,1.9) {3  \ pos 0};
+  \node[font=\bfseries\small] at (0,0.9) {Process B: descriptors};
+  \node[t] (b3) at (0,0.3) {3  \ pos 4096};
+  \node[font=\bfseries\small] at (5.8,3.6) {System-wide open-file table};
+  \node[t,fill=ModOrange!10,draw=ModOrange,minimum width=3.4cm] (s1) at (5.8,2.6) {entry: count 1, mode r};
+  \node[t,fill=ModOrange!10,draw=ModOrange,minimum width=3.4cm] (s2) at (5.8,1.6) {entry: count 2};
+  \node[font=\bfseries\small] at (11.6,3.6) {Inode / disk};
+  \node[t,fill=ModGreen!10,draw=ModGreen] (i1) at (11.6,2.6) {inode of notes.txt};
+  \node[t,fill=ModGreen!10,draw=ModGreen] (i2) at (11.6,1.6) {inode of data.db};
+  \draw[osarrow] (a3.east) -- (s2.west);
+  \draw[osarrow] (b3.east) to[bend right=15] (s2.south west);
+  \draw[osarrow] (a0.east) to[bend left=8] (s1.west);
+  \draw[osarrow] (s1.east) -- (i1.west);
+  \draw[osarrow] (s2.east) -- (i2.west);
+\end{tikzpicture}
+\caption{Per-process descriptor tables point into the system-wide open-file table, which points to the inode.}\label{fig:openfiles}
+\end{figure}
+
+\subsection{File Types and Structure}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Kind} & \hc{Description} & \hc{Examples} \\
+Regular files: text & Characters organised in lines & \code{.txt}, \code{.c} source files \\
+\rowcolor{RowAlt}Regular files: binary & Sequences of bytes with a structure that the program understands; executable files have a header the OS can read & \code{.exe}, \code{.o}, ELF files, \code{.jpg} \\
+Directories & Files that contain the names of other files and directories & \code{/home}, \code{C:\textbackslash Windows} \\
+\rowcolor{RowAlt}Special files & Devices presented as files: \emph{block} devices (random access in blocks) and \emph{character} devices (a stream of bytes) & \code{/dev/sda}, \code{/dev/tty} \\
+Links, pipes, sockets & Named links to other files; channels for inter-process communication & symbolic links, FIFOs \\
+\end{tabularx}
+\end{center}
+UNIX and Windows treat an ordinary file as an unstructured \textbf{sequence of bytes}; the application gives the bytes meaning.
+The disk transfers data in \textbf{blocks} (sectors), so the file is stored as a whole number of blocks and the \emph{last block is usually partly empty}: this wasted space is \textbf{internal fragmentation}.
+
+% =====================================================================
+\section{File Access Methods}
+% =====================================================================
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{bk/.style={draw=ModBlue,minimum width=0.9cm,minimum height=0.6cm,font=\scriptsize,fill=ModBlue!8}}
+  \node[font=\bfseries\small,anchor=west] at (0,2.3) {Sequential access};
+  \foreach \i in {0,...,9} {\node[bk] (s\i) at (\i*0.95+0.5,1.5) {\i};}
+  \foreach \i/\j in {0/1,1/2,2/3,3/4} {\draw[osarrow,ModOrange] (s\i.north east) to[bend left=40] (s\j.north west);}
+  \node[oslabel,anchor=west] at (10.2,1.5) {read next, read next, \dots};
+  \node[font=\bfseries\small,anchor=west] at (0,0.7) {Direct access};
+  \foreach \i in {0,...,9} {\node[bk] (d\i) at (\i*0.95+0.5,0) {\i};}
+  \draw[osarrow,ModGreen!60!black] (4.2,-1.1) -- node[right,oslabel]{read 5} (d5.south);
+  \draw[osarrow,ModGreen!60!black] (1.2,-1.1) -- node[right,oslabel]{read 1} (d1.south);
+  \node[oslabel,anchor=west] at (10.2,0) {read $n$, write $n$};
+\end{tikzpicture}
+\caption{Sequential access follows the pointer in order; direct access jumps to any block number.}
+\end{figure}
+
+\subsection{Sequential Access}
+The simplest method: information is processed \textbf{in order}, one record after another, like a tape. A read advances the file pointer to the next record; a write appends at the end.
+Operations: \code{read\_next()}, \code{write\_next()}, \code{reset()} (rewind to the start). Used by editors, compilers and for log files.
+
+\subsection{Direct (Relative) Access}
+The file is a numbered sequence of fixed-length blocks, and a program may read or write \emph{any} block directly, with no ordering. Operations: \code{read(n)}, \code{write(n)}, where $n$ is a \textbf{relative block number} (relative to the start of the file, not an absolute disk address).
+Used by databases: to answer a query the system computes which block holds the record and reads only that block.
+
+\subsection{Indexed Access}
+An \textbf{index} contains pointers to the blocks of the file (like the index of a book). To find a record, search the index, then use the pointer to read the block directly. Large files need a multilevel index (an index of indexes).
+\textbf{Advantage}: fast random access by key. \textbf{Disadvantage}: the index takes space and must be kept up to date.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y Y}
+\hdr \hc{Feature} & \hc{Sequential} & \hc{Direct} & \hc{Indexed} \\
+Access to the first record & Fast & Fast & Fast \\
+\rowcolor{RowAlt}Access to a record in the middle & Slow: must pass the earlier records & Fast: go straight to the block & Fast: one index lookup, then read \\
+Extra storage & None & None & The index \\
+\rowcolor{RowAlt}Best for & Batch processing, logs, compilers & Databases, direct lookup & Large files, database indexes \\
+\end{tabularx}
+\end{center}
+
+\begin{suppbox}
+\textbf{Content-based access} finds records by their contents (a database query such as \code{SELECT * FROM users WHERE name='John'}).
+\textbf{Key-based access} hashes a key to a block number (a hash table or dictionary). Both are built on top of direct access by the application or a database system.
+\end{suppbox}
+
+\textbf{Worked example (direct vs.\ sequential).} A file of 1000 blocks; seek 10 ms, rotational latency 5 ms, transfer 1 ms per block. To reach block 500 sequentially all 500 blocks must be read: $10+5+500\times1=515$ ms.
+Direct access reads one block: $10+5+1=16$ ms, about $32$ times faster.
+
+% =====================================================================
+\section{Directory Structures}
+% =====================================================================
+
+\subsection{What Is a Directory?}
+A \textbf{directory} is a special file that maps file names to the files' control information (in UNIX, name $\to$ inode number). It organises the files, lets users find them, and itself is stored on the disk.
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y l}
+\hdr \hc{Operation} & \hc{Description} & \hc{UNIX example} \\
+Create a file / directory & Add a new entry & \code{open}, \code{mkdir newdir} \\
+\rowcolor{RowAlt}Delete & Remove an entry (a directory must be empty) & \code{unlink}, \code{rmdir olddir} \\
+List & Read the entries & \code{opendir}, \code{readdir}, \code{ls} \\
+\rowcolor{RowAlt}Search & Find a file by name or pattern & \code{find}, \code{ls *.c} \\
+Rename & Change the name of an entry & \code{mv old new} \\
+\rowcolor{RowAlt}Traverse the file system & Visit every directory and file & \code{find /}, backup programs \\
+\end{tabularx}
+\end{center}
+
+\subsection{Structures of Directories}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{d/.style={osbox,minimum width=1.6cm,minimum height=0.6cm,font=\scriptsize},
+           f/.style={osboxgr,minimum width=0.9cm,minimum height=0.5cm,font=\scriptsize,inner sep=2pt},
+           u/.style={osboxg,minimum width=1.2cm,minimum height=0.55cm,font=\scriptsize,inner sep=2pt}}
+  % (a) single-level
+  \node[font=\bfseries\small] at (3.2,3.7) {(a) Single-level};
+  \node[d] (sd) at (3.2,3.0) {directory};
+  \foreach \i/\n in {0/cat,1/bo,2/a,3/test,4/data} {
+    \node[f] (sf\i) at (0.9+\i*1.1,1.8) {\n}; \draw[osline] (sd.south) -- (sf\i.north);}
+  % (b) two-level
+  \node[font=\bfseries\small] at (11.2,3.7) {(b) Two-level};
+  \node[d] (mfd) at (11.2,3.0) {master dir};
+  \node[d,osboxg] (u1) at (9.4,1.9) {user 1};
+  \node[d,osboxg] (u2) at (13.0,1.9) {user 2};
+  \draw[osline] (mfd.south) -- (u1.north); \draw[osline] (mfd.south) -- (u2.north);
+  \node[f] (u1a) at (8.7,0.8) {cat}; \node[f] (u1b) at (9.9,0.8) {test};
+  \node[f] (u2a) at (12.4,0.8) {cat}; \node[f] (u2b) at (13.6,0.8) {data};
+  \draw[osline] (u1.south) -- (u1a.north); \draw[osline] (u1.south) -- (u1b.north);
+  \draw[osline] (u2.south) -- (u2a.north); \draw[osline] (u2.south) -- (u2b.north);
+  % (c) tree
+  \node[font=\bfseries\small] at (3.2,-0.6) {(c) Tree-structured};
+  \node[d] (r) at (3.2,-1.3) {/};
+  \node[d] (bin) at (0.9,-2.4) {bin}; \node[d] (home) at (3.2,-2.4) {home}; \node[d] (usr) at (5.5,-2.4) {usr};
+  \draw[osline] (r.south) -- (bin.north); \draw[osline] (r.south) -- (home.north); \draw[osline] (r.south) -- (usr.north);
+  \node[d] (al) at (2.3,-3.6) {alice}; \node[d] (bb) at (4.1,-3.6) {bob};
+  \draw[osline] (home.south) -- (al.north); \draw[osline] (home.south) -- (bb.north);
+  \node[f] (al1) at (1.7,-4.6) {docs}; \node[f] (al2) at (2.9,-4.6) {a.c};
+  \draw[osline] (al.south) -- (al1.north); \draw[osline] (al.south) -- (al2.north);
+  % (d) acyclic graph
+  \node[font=\bfseries\small] at (11.2,-0.6) {(d) Acyclic graph (shared file)};
+  \node[d] (r2) at (11.2,-1.3) {/};
+  \node[d] (p) at (9.6,-2.4) {proj}; \node[d] (q) at (12.8,-2.4) {team};
+  \draw[osline] (r2.south) -- (p.north); \draw[osline] (r2.south) -- (q.north);
+  \node[f,fill=ModOrange!20,draw=ModOrange,minimum width=1.3cm] (sh) at (11.2,-3.9) {shared.c};
+  \node[f] (pf) at (9.0,-3.8) {x.c}; \node[f] (qf) at (13.4,-3.8) {y.c};
+  \draw[osline] (p.south) -- (pf.north); \draw[osline] (q.south) -- (qf.north);
+  \draw[osline] (p.south) -- (sh.north west); \draw[osline,dashed] (q.south) -- (sh.north east);
+\end{tikzpicture}
+\caption{Directory structures. In (d) the dashed link gives \code{shared.c} a second path.}
+\end{figure}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Structure} & \hc{Advantages} & \hc{Disadvantages} \\
+Single-level & Simplest: all files in one directory & Names must be unique for all users; hard to organise many files; slow to search \\
+\rowcolor{RowAlt}Two-level & A separate directory per user: no name clashes between users; users are isolated & No grouping inside a user's area; sharing needs special arrangements \\
+Tree-structured & Users make their own subdirectories; efficient searching; grouping; each file has a unique path. Used by UNIX and Windows & Sharing a file between users is awkward without links \\
+\rowcolor{RowAlt}Acyclic graph & Allows \emph{sharing}: a file or directory can have several parent directories (links) & More complex; a file has several names; deletion must be handled (dangling links) \\
+General graph & Maximum flexibility & Cycles cause infinite traversal; needs garbage collection or a ban on links to directories \\
+\end{tabularx}
+\end{center}
+
+\textbf{Path names.} An \textbf{absolute path} starts at the root: \code{/home/alice/docs/report.txt}. A \textbf{relative path} starts at the \emph{current working directory}: if the current directory is \code{/home/alice}, then \code{docs/report.txt} names the same file.
+
+\subsubsection{Links in an acyclic graph}
+\begin{itemize}
+\item A \textbf{hard link} is another directory entry pointing to the \emph{same inode}. The inode keeps a \textbf{link count}; the file's data is freed only when the count reaches 0 (\code{ln file1 file2}).
+\item A \textbf{symbolic (soft) link} is a small file containing the \emph{path name} of the target. If the target is deleted the link \textbf{dangles} (\code{ln -s target linkname}).
+\end{itemize}
+In a general graph, cycles are avoided by allowing links to files but not to directories, or by running a cycle-detection (garbage-collection) algorithm.
+
+\subsection{Directory Implementation}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y Y}
+\hdr \hc{Method} & \hc{Description} & \hc{Pros} & \hc{Cons} \\
+Linear list & A list of file names with pointers to the data blocks & Simple to program & Searching takes $O(n)$ \\
+\rowcolor{RowAlt}Hash table & A hash of the file name gives the position in a linear list & Search close to $O(1)$ & Collisions must be handled; fixed table size (or rehash) \\
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{File System Implementation}
+% =====================================================================
+
+\subsection{Layered File-System Structure}
+A file system is built in layers, each using the services of the layer below (Figure~\ref{fig:fslayers}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{l/.style={osbox,minimum width=7.2cm,minimum height=0.85cm,font=\small}}
+  \node[l,osboxgr] (a) at (0,5.0) {Application programs};
+  \node[l] (b) at (0,3.9) {Logical file system};
+  \node[l] (c) at (0,2.8) {File-organisation module};
+  \node[l] (d) at (0,1.7) {Basic file system};
+  \node[l] (e) at (0,0.6) {I/O control (device drivers, interrupt handlers)};
+  \node[l,osboxo] (f) at (0,-0.5) {Devices (disks, SSDs)};
+  \foreach \p/\q in {a/b,b/c,c/d,d/e,e/f} {\draw[osarrowd] (\p.south) -- (\q.north);}
+  \node[oslabel,anchor=west,align=left] at (3.9,3.9) {names, directories, permissions,\\file control blocks};
+  \node[oslabel,anchor=west,align=left] at (3.9,2.8) {logical $\to$ physical blocks,\\allocation, free space};
+  \node[oslabel,anchor=west,align=left] at (3.9,1.7) {generic block read/write,\\buffer cache};
+  \node[oslabel,anchor=west,align=left] at (3.9,0.6) {hardware-specific commands};
+\end{tikzpicture}
+\caption{Layers of a file system.}\label{fig:fslayers}
+\end{figure}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Layer} & \hc{Function} \\
+Logical file system & Manages metadata: the directory structure, file names, protection and permission checking; holds the file control block (inode) \\
+\rowcolor{RowAlt}File-organisation module & Knows files and their logical blocks; translates logical block numbers to physical blocks; performs allocation and free-space management \\
+Basic file system & Issues generic commands (``read physical block 123'') to the device driver; manages the buffer cache \\
+\rowcolor{RowAlt}I/O control & Device drivers and interrupt handlers that talk to the hardware \\
+\end{tabularx}
+\end{center}
+Layering reduces code duplication: the lower layers can serve many file systems (ext4, NTFS, FAT32), each with its own logical layer.
+
+\begin{suppbox}[Supplementary: on-disk and in-memory structures]
+\textbf{On disk}: a \emph{boot control block} (how to boot an OS from the volume), a \emph{volume control block} or \emph{superblock} (number and size of blocks, free-block count, free file-control-block count), the directory structure, and a \emph{file control block} (inode) per file.
+\textbf{In memory}: the mount table, a directory cache, and the system-wide and per-process open-file tables.
+\end{suppbox}
+
+\subsection{File Allocation Methods}
+The allocation method decides how the disk blocks of a file are placed.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{b/.style={draw=ModBlue,minimum width=0.8cm,minimum height=0.55cm,font=\scriptsize}}
+  % contiguous
+  \node[font=\bfseries\small,anchor=west] at (0,2.7) {(a) Contiguous};
+  \foreach \i in {0,...,15} {\node[b] (c\i) at (\i*0.8+0.4,2.0) {\i};}
+  \foreach \i in {2,3,4} {\fill[ModBlue!30] (c\i.south west) rectangle (c\i.north east); \node[font=\scriptsize] at (c\i) {\i};}
+  \foreach \i in {7,8,9,10} {\fill[ModGreen!30] (c\i.south west) rectangle (c\i.north east); \node[font=\scriptsize] at (c\i) {\i};}
+  \foreach \i in {12,13} {\fill[ModOrange!30] (c\i.south west) rectangle (c\i.north east); \node[font=\scriptsize] at (c\i) {\i};}
+  \node[oslabel,anchor=west] at (13.4,2.35) {A: start 2, length 3};
+  \node[oslabel,anchor=west] at (13.4,2.0) {B: start 7, length 4};
+  \node[oslabel,anchor=west] at (13.4,1.65) {C: start 12, length 2};
+  % linked
+  \node[font=\bfseries\small,anchor=west] at (0,0.9) {(b) Linked};
+  \foreach \x/\n in {0/9,2.3/16,4.6/1,6.9/10,9.2/25} {\node[b,minimum width=1.2cm] (l\n) at (\x+0.8,0.2) {\n};}
+  \draw[osarrow] (l9.east) -- (l16.west); \draw[osarrow] (l16.east) -- (l1.west);
+  \draw[osarrow] (l1.east) -- (l10.west); \draw[osarrow] (l10.east) -- (l25.west);
+  \node[oslabel] at (0.8,-0.35) {start = 9}; \node[oslabel] at (10.0,-0.35) {end = 25};
+  % indexed
+  \node[font=\bfseries\small,anchor=west] at (0,-1.1) {(c) Indexed};
+  \node[b,fill=ModOrange!20,draw=ModOrange,minimum width=1.4cm] (ix) at (1.0,-2.0) {index 19};
+  \foreach \x/\n in {3.2/9,4.5/16,5.8/1,7.1/10,8.4/25} {\node[b] (x\n) at (\x,-2.0) {\n};}
+  \foreach \n in {9,16,1,10,25} {\draw[osarrow,ModOrange,bend left=18] (ix.north east) to (x\n.north);}
+  \node[oslabel,anchor=west] at (9.2,-2.0) {the index block holds the pointers to data blocks};
+\end{tikzpicture}
+\caption{File allocation: (a) contiguous, (b) linked, (c) indexed.}
+\end{figure}
+
+\subsubsection{Contiguous allocation}
+Each file occupies a set of \emph{consecutive} blocks. The directory entry stores the \textbf{start block} and the \textbf{length}. Logical block $Q$ is at physical block $\text{start}+Q$.
+\begin{center}
+\begin{tabularx}{\textwidth}{Y Y}
+\hdr \hc{Advantages} & \hc{Disadvantages} \\
+Simple; supports both sequential and direct access with $\text{start}+Q$ & \textbf{External fragmentation}: free space is split into holes (compaction is costly) \\
+\rowcolor{RowAlt}Fast: few seeks, since the blocks are adjacent & The final size must be known in advance, and a file cannot easily grow \\
+\end{tabularx}
+\end{center}
+First fit and best fit (Module~4) are used to choose a hole. When a file is placed in a hole, only the blocks it needs are used; the rest of the hole stays free as a smaller hole. This is \emph{external} fragmentation, not internal (see Question~\ref{m5:contig}).
+
+\subsubsection{Linked allocation}
+Each block contains a \textbf{pointer to the next block}; the directory holds the first (and last) block. The blocks may be anywhere on the disk.
+\begin{center}
+\begin{tabularx}{\textwidth}{Y Y}
+\hdr \hc{Advantages} & \hc{Disadvantages} \\
+No external fragmentation; a file can grow easily & Only efficient for sequential access; reaching block $n$ needs $n$ reads (slow random access) \\
+\rowcolor{RowAlt}No need to know the size in advance & Space is lost to pointers; a damaged pointer loses the rest of the file (poor reliability) \\
+\end{tabularx}
+\end{center}
+\begin{suppbox}[Supplementary: the File Allocation Table (FAT)]
+FAT keeps all the ``next block'' pointers in one table at the start of the volume, so the chain can be followed in memory and random access improves. It is used by FAT32 on USB drives and memory cards.
+\end{suppbox}
+
+\subsubsection{Indexed allocation}
+All the pointers of a file are gathered in an \textbf{index block}. The $i$-th entry of the index block points to the $i$-th block of the file. It supports direct access with no external fragmentation, at the cost of the index block (wasted for small files).
+Large files use \textbf{multilevel indexes} or the combined scheme of UNIX.
+
+\subsubsection{The UNIX inode}
+A UNIX \textbf{inode} stores the file's attributes plus 15 block pointers: \textbf{12 direct} pointers to data blocks, one \textbf{single indirect}, one \textbf{double indirect} and one \textbf{triple indirect} pointer.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{b/.style={draw=ModBlue,minimum height=0.5cm,font=\scriptsize}}
+  \node[b,minimum width=2.4cm,minimum height=3.6cm,fill=ModBlue!6,align=center] (ino) at (0,0) {};
+  \node[font=\bfseries\small] at (0,2.2) {inode};
+  \node[font=\scriptsize,align=center] at (0,1.5) {attributes};
+  \node[b,minimum width=2.0cm,fill=ModGreen!10] (dr) at (0,0.7) {12 direct};
+  \node[b,minimum width=2.0cm,fill=ModOrange!10] (si) at (0,0.1) {single indirect};
+  \node[b,minimum width=2.0cm,fill=ModOrange!15] (di) at (0,-0.5) {double indirect};
+  \node[b,minimum width=2.0cm,fill=ModOrange!20] (ti) at (0,-1.1) {triple indirect};
+  \node[b,minimum width=2.3cm,fill=ModGreen!10] (d1) at (5.6,0.7) {data blocks};
+  \node[b,minimum width=1.7cm,fill=ModOrange!10] (i1) at (4.0,0.1) {index};
+  \node[b,minimum width=2.3cm,fill=ModGreen!10] (d2) at (7.7,0.1) {data blocks};
+  \node[b,minimum width=1.7cm,fill=ModOrange!15] (i2) at (3.5,-0.5) {index};
+  \node[b,minimum width=1.7cm,fill=ModOrange!15] (i3) at (5.5,-0.5) {index};
+  \node[b,minimum width=2.3cm,fill=ModGreen!10] (d3) at (7.7,-0.5) {data blocks};
+  \node[b,minimum width=1.4cm,fill=ModOrange!20] (j1) at (3.4,-1.1) {idx};
+  \node[b,minimum width=1.4cm,fill=ModOrange!20] (j2) at (5.0,-1.1) {idx};
+  \node[b,minimum width=1.4cm,fill=ModOrange!20] (j3) at (6.6,-1.1) {idx};
+  \node[b,minimum width=1.6cm,fill=ModGreen!10] (d4) at (8.6,-1.1) {data};
+  \draw[osarrow] (dr.east) -- (d1.west);
+  \draw[osarrow] (si.east) -- (i1.west); \draw[osarrow] (i1.east) -- (d2.west);
+  \draw[osarrow] (di.east) -- (i2.west); \draw[osarrow] (i2.east) -- (i3.west); \draw[osarrow] (i3.east) -- (d3.west);
+  \draw[osarrow] (ti.east) -- (j1.west); \draw[osarrow] (j1.east) -- (j2.west); \draw[osarrow] (j2.east) -- (j3.west); \draw[osarrow] (j3.east) -- (d4.west);
+\end{tikzpicture}
+\caption{The UNIX inode: direct pointers serve small files; indirect pointers extend the reach to huge files.}
+\end{figure}
+Small files (up to $12$ blocks) need only the inode; larger files use one more disk access per extra level of indirection.
+
+\textbf{Maximum file size.} With block size $B=4$ KB and 4-byte block pointers, an index block holds $4096/4=1024$ pointers.
+\begin{center}
+\begin{tabular}{lrl}
+\hdr \hc{Pointers} & \hc{Blocks reached} & \hc{Size} \\
+12 direct & 12 & $12\times4\text{ KB}=48$ KB \\
+\rowcolor{RowAlt}single indirect & $1024$ & $1024\times4\text{ KB}=4$ MB \\
+double indirect & $1024^2$ & $1024^2\times4\text{ KB}=4$ GB \\
+\rowcolor{RowAlt}triple indirect & $1024^3$ & $1024^3\times4\text{ KB}=4$ TB \\
+\end{tabular}
+\end{center}
+The total is $4\text{ TB}+4\text{ GB}+4\text{ MB}+48\text{ KB}\approx 4$ TB.
+
+\subsubsection{Comparison}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y Y}
+\hdr \hc{Feature} & \hc{Contiguous} & \hc{Linked} & \hc{Indexed} \\
+Random access & Fast & Very slow & Fast \\
+\rowcolor{RowAlt}External fragmentation & Yes & No & No \\
+Growth of a file & Difficult & Easy & Easy \\
+\rowcolor{RowAlt}Space overhead & None & One pointer per block & The index block(s) \\
+Reliability & Good & Poor (one bad pointer) & Good \\
+\rowcolor{RowAlt}Used in & CD-ROMs, simple systems & FAT (variant) & UNIX/Linux (ext), NTFS (variant) \\
+\end{tabularx}
+\end{center}
+
+\subsection{Free-Space Management}
+The OS keeps a record of free blocks so it can allocate them.
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Method} & \hc{Description} & \hc{Remarks} \\
+Bit vector (bitmap) & One bit per block: 1 $=$ free, 0 $=$ allocated; find the first 1 to allocate & Simple and efficient for finding contiguous free blocks; the bitmap itself can be large \\
+\rowcolor{RowAlt}Linked list & Free blocks are linked: each free block points to the next & No wasted space, but traversing the list is slow \\
+Grouping & The first free block holds the addresses of $n$ other free blocks; the last of those holds the next group & Many free blocks are found quickly \\
+\rowcolor{RowAlt}Counting & Store the address of the first free block and the \emph{number} of contiguous free blocks that follow & Short when free space is in large runs, e.g.\ $(50,30),(120,80)$ \\
+\end{tabularx}
+\end{center}
+\textbf{Example.} A 16-block bit vector \code{1001110010110010} (bit $i$ describes block $i$, 1 $=$ free): the free blocks are $0,3,4,5,8,10,11,14$ (8 blocks); the first free block is block 0.
+\emph{Size of a bitmap}: a 1 TB disk with 4 KB blocks has $2^{40}/2^{12}=2^{28}$ blocks, so the bit vector needs $2^{28}$ bits $=2^{25}$ bytes $=32$ MB.
+
+% =====================================================================
+\section{File Servers}\label{sec:fileserver}
+% =====================================================================
+
+\subsection{Concept}
+A \textbf{file server} is a computer (or process) that stores files and provides access to them over a network to other computers, the \textbf{clients}. It is the client--server model (Module~2) applied to files: the client sends file requests as messages, the server performs them on its own disk and sends back the results.
+The same file can then be shared by many users on many machines, backed up and protected in one place.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{n/.style={osbox,minimum width=2.3cm,minimum height=0.9cm,font=\footnotesize,align=center}}
+  \node[n,osboxgr] (c1) at (0,2.2) {Client 1\\application};
+  \node[n,osboxgr] (c2) at (0,0.6) {Client 2\\application};
+  \node[n] (cf1) at (3.2,2.2) {remote-file\\interface};
+  \node[n] (cf2) at (3.2,0.6) {remote-file\\interface};
+  \node[draw=gray,ellipse,fill=gray!8,minimum width=1.8cm,font=\footnotesize] (net) at (6.4,1.4) {network};
+  \node[n,osboxr] (srv) at (10.6,1.4) {File server\\(requests,\\permissions)};
+  \node[n,osboxo] (fs) at (14.0,1.4) {Server file\\system, disk};
+  \draw[osarrow] (c1) -- (cf1); \draw[osarrow] (c2) -- (cf2);
+  \draw[osarrowd] (cf1) -- (net); \draw[osarrowd] (cf2) -- (net);
+  \draw[osarrowd] (net) -- node[above,oslabel,align=center]{requests,\\replies} (srv);
+  \draw[osarrowd] (srv) -- (fs);
+\end{tikzpicture}
+\caption{Clients reach files stored on a file server through the network.}
+\end{figure}
+
+\subsection{Remote File Access}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Approach} & \hc{How it works} & \hc{Remarks} \\
+Explicit transfer & The user copies the whole file (for example with FTP or \code{scp}) & Simple; no transparency; copies may become inconsistent \\
+\rowcolor{RowAlt}Remote file system (mounting) & The server's directory tree is \textbf{mounted} into the client's tree; ordinary system calls (\code{open}, \code{read}) are translated into network requests & Transparent: remote files look like local files. Examples: \textbf{NFS} (UNIX/Linux), \textbf{SMB/CIFS} (Windows) \\
+\end{tabularx}
+\end{center}
+With a mounted file system the client's \emph{virtual file system} layer sends each operation to the server through a remote procedure call (RPC) or similar protocol; the server checks permissions and performs the operation.
+
+\subsection{Issues in File Servers}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Issue} & \hc{Meaning} \\
+Naming and transparency & \textbf{Location transparency}: the name of a file does not reveal where it is stored. \textbf{Location independence}: the file can move between servers without changing its name. \\
+\rowcolor{RowAlt}Caching and consistency & Clients cache blocks to reduce network traffic; when a file is changed the cached copies on other clients must be updated or invalidated (\emph{write-through} sends writes to the server at once, \emph{delayed write} later) \\
+Stateless vs.\ stateful server & A \textbf{stateless} server keeps no information between requests: each request carries everything (file handle, offset), so a crashed server can restart and carry on (early NFS). A \textbf{stateful} server remembers open files and positions, giving shorter requests and easier locking, but recovery after a crash is harder \\
+\rowcolor{RowAlt}Replication and availability & Copies of files on several servers give fault tolerance and better performance, at the cost of keeping them consistent \\
+Security & The server must \textbf{authenticate} the client or user (for example with Kerberos) and enforce \textbf{permissions} on every request \\
+\end{tabularx}
+\end{center}
+
+\begin{suppbox}
+A \textbf{network-attached storage (NAS)} device is a dedicated, special-purpose file server that offers NFS or SMB shares; a \textbf{distributed file system} spreads the files of one namespace over many servers.
+\end{suppbox}
+
+% =====================================================================
+\section{I/O Systems and Device Management}
+% =====================================================================
+
+\subsection{I/O Hardware}
+A computer communicates with devices through \textbf{ports} and \textbf{buses}. Each device has a \textbf{device controller}, electronics that operate the device and transfer data between the device and the bus. The CPU controls a device by reading and writing the controller's registers:
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Register} & \hc{Purpose} \\
+Status register & Bits showing whether the device is ready, busy or in error; the CPU reads it \\
+\rowcolor{RowAlt}Control register & The CPU writes commands (start, stop, reset, direction of transfer) \\
+Data-in / data-out registers & Data read from, or written to, the device \\
+\end{tabularx}
+\end{center}
+The CPU reaches the registers either through special I/O instructions on separate port addresses, or by \textbf{memory-mapped I/O}, in which the registers are part of the normal address space and ordinary load/store instructions are used.
+
+\subsection{Classification of Devices}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l l Y Y}
+\hdr \hc{Basis} & \hc{Type} & \hc{Examples} & \hc{Characteristics} \\
+Data rate & Low & Keyboard, mouse & Bytes per second \\
+\rowcolor{RowAlt} & Medium & Printer, scanner & Kilobytes per second \\
+ & High & Disk, network, SSD & Megabytes per second or more \\
+\rowcolor{RowAlt}Direction & Input only & Keyboard, mouse & Read-only \\
+ & Output only & Printer, monitor & Write-only \\
+\rowcolor{RowAlt} & Input and output & Disk, network card & Read and write \\
+Access unit & Block device & Disk, SSD, tape & Data in fixed-size blocks; random access, seek \\
+\rowcolor{RowAlt} & Character device & Keyboard, serial port, printer & A stream of bytes; no seek \\
+ & Network device & Ethernet, Wi-Fi & Accessed through sockets \\
+\end{tabularx}
+\end{center}
+
+\subsection{Methods of I/O Communication}
+\subsubsection{Programmed I/O (polling)}
+The CPU repeatedly reads the status register until the device is ready (\emph{busy waiting}), then transfers the data.
+\par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=Pseudo,caption={Polling a device},captionpos=b]
+while (status_register == BUSY)
+    ;                        // busy wait: the CPU does nothing else
+write data to the data-out register
+set the command bit in the control register
+\end{lstlisting}\end{minipage}\par
+\textbf{Pros}: simple, needs no special hardware. \textbf{Cons}: wastes CPU cycles while waiting; acceptable only for very fast devices or simple systems.
+
+\subsubsection{Interrupt-driven I/O}
+The CPU starts the operation and \emph{continues with other work}. When the device finishes, the controller raises an \textbf{interrupt}; the CPU saves its state, runs the \textbf{interrupt handler} (which transfers the data or starts the next operation), then resumes the interrupted program.
+\textbf{Pros}: no busy waiting. \textbf{Cons}: each interrupt has overhead (saving state, running the handler), so transferring a large amount of data a byte or word at a time is expensive.
+
+\subsubsection{Direct Memory Access (DMA)}
+For large transfers (disks, networks) a \textbf{DMA controller} moves the data directly between the device and memory, without the CPU copying every byte.
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{n/.style={osbox,minimum width=2.4cm,minimum height=1.0cm,align=center,font=\small},
+           num/.style={circle,fill=ModRed,text=white,font=\scriptsize\bfseries,inner sep=1.5pt}}
+  \node[n,osboxgr] (cpu) at (0,2.6) {CPU};
+  \node[n,osboxo] (mem) at (5.4,2.6) {Memory};
+  \node[n,osboxp] (dma) at (0,0) {DMA\\controller};
+  \node[n,osboxg] (dev) at (5.4,0) {Disk\\controller};
+  \draw[osarrow] (cpu) -- node[num,left] {1} (dma);
+  \draw[osarrowd] (dma) -- node[num,above] {2} (dev);
+  \draw[osarrow] (dev.north) -- node[num,right] {3} (mem.south);
+  \draw[osarrow] (dma.north east) to[bend left=20] node[num,pos=0.5,right] {4} (cpu.south east);
+  \node[oslabel,anchor=west,align=left] at (7.0,1.3) {1. the CPU programs the DMA controller\\\quad (address, byte count, direction)\\2. the DMA controller asks the device\\3. data goes straight to memory\\4. when done, the DMA controller\\\quad interrupts the CPU};
+\end{tikzpicture}
+\caption{A DMA transfer: the CPU is involved only at the start and the end.}
+\end{figure}
+The DMA controller holds registers for the memory address, a byte count, the device and the direction (control). The CPU is free to run other programs during the transfer.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y Y}
+\hdr \hc{Method} & \hc{CPU involvement} & \hc{Data path} & \hc{Best for} \\
+Programmed I/O & High: busy waiting & Device $\leftrightarrow$ CPU $\leftrightarrow$ memory & Simple, fast devices \\
+\rowcolor{RowAlt}Interrupt-driven & Medium: one interrupt per unit of data & Device $\leftrightarrow$ CPU $\leftrightarrow$ memory & Keyboards, mice, slow devices \\
+DMA & Low: setup and one interrupt per transfer & Device $\leftrightarrow$ memory directly & Disks, network cards \\
+\end{tabularx}
+\end{center}
+\emph{Illustrative example}: to transfer 1 MB (1\,048\,576 bytes) by interrupt-driven I/O with one interrupt per byte at 2~$\mu$s of CPU time each costs about $2.1$ s of CPU time. With DMA in 4 KB blocks, if each block costs 50 $\mu$s of setup and 10 $\mu$s for its completion interrupt, the CPU spends $256\times60~\mu\text{s}\approx15$ ms. (See Question~\ref{m5:dma}.)
+
+\subsection{The Kernel I/O Subsystem}
+The kernel provides services built on the hardware and the drivers:
+\begin{itemize}
+\item \textbf{I/O scheduling}: ordering requests to improve performance and fairness (disk scheduling is the main example, Section~\ref{sec:diskscheduling}).
+\item \textbf{Buffering}: keeping data in a memory area while it moves between two devices or between a device and an application. Reasons: to cope with a \emph{speed mismatch} between producer and consumer, with different \emph{transfer sizes}, and to keep \emph{copy semantics}. With \textbf{double buffering} the device fills one buffer while the process uses the other, so they overlap and throughput improves.
+\item \textbf{Caching}: keeping a copy of frequently used data in faster memory (the buffer cache holds recently used disk blocks).
+\item \textbf{Spooling}: a buffer that holds the output of a device that cannot accept interleaved data, such as a printer (Figure~\ref{fig:spool}).
+\item \textbf{Device reservation} and \textbf{error handling}: exclusive access for devices that cannot be shared; retrying failed operations and reporting persistent errors.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{n/.style={osbox,minimum width=1.8cm,minimum height=0.7cm,font=\footnotesize}}
+  \node[n,osboxgr] (a) at (0,2.0) {Process A};
+  \node[n,osboxgr] (b) at (0,1.0) {Process B};
+  \node[n,osboxgr] (c) at (0,0.0) {Process C};
+  \node[osbox,minimum width=3.4cm,minimum height=1.6cm,align=center] (q) at (4.6,1.0) {spool queue on disk\\[2pt]Doc 1 \ Doc 2 \ Doc 3};
+  \node[n,osboxp,minimum width=2.4cm] (sp) at (8.9,1.0) {spooler daemon};
+  \node[n,osboxo] (pr) at (12.2,1.0) {Printer};
+  \foreach \p in {a,b,c} {\draw[osarrow] (\p.east) -- (q.west);}
+  \draw[osarrow] (q) -- (sp); \draw[osarrow] (sp) -- (pr);
+\end{tikzpicture}
+\caption{Spooling: processes do not wait for the printer; their output is queued and printed when the device is free.}\label{fig:spool}
+\end{figure}
+\emph{Spool} stands for \emph{simultaneous peripheral operations on-line}.
+
+\subsection{Device Drivers}
+A \textbf{device driver} is a kernel software module that knows the details of one kind of device controller and presents a \textbf{uniform interface} to the rest of the OS. The kernel and the applications can then handle all disks (or all printers) in the same way, whatever their make.
+\begin{itemize}
+\item It \textbf{initialises} the device, \textbf{translates} generic requests (``read block 17'') into controller commands, \textbf{starts} the transfer (often with DMA), \textbf{handles the interrupt} that signals completion, and \textbf{reports status or errors}.
+\item Block-device drivers offer operations such as \code{open}, \code{read}, \code{write}, \code{ioctl} (device-specific control) and \code{close}; the kernel also treats character devices and network devices through similar tables of entry points.
+\item Drivers are usually written by the device manufacturer. They are loaded when the OS detects the hardware (\textbf{plug and play}) or on demand as \textbf{loadable kernel modules} (for example \code{modprobe} on Linux).
+\item In a monolithic kernel a driver runs in kernel mode, so a faulty driver can crash the whole system. A microkernel design runs drivers as user-mode servers to contain such faults (Module~2).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{l/.style={osbox,minimum width=8.2cm,text width=8.0cm,align=center,minimum height=0.8cm,font=\small}}
+  \node[l,osboxgr] (u) at (0,6.0) {User process: \code{read(fd, buf, n)}};
+  \draw[dashed,thick,ModRed] (-5.5,5.35) -- (5.5,5.35);
+  \node[oslabel,anchor=west,text=ModGreen!60!black] at (-5.5,5.6) {user mode};
+  \node[oslabel,anchor=west,text=ModRed] at (-5.5,5.1) {kernel mode};
+  \node[l,minimum height=1.0cm] (k) at (0,4.5) {File system and kernel I/O subsystem\\(naming, buffering, caching, scheduling)};
+  \node[l,osboxp] (d) at (0,3.4) {Device driver (device-specific commands)};
+  \node[l,osboxo] (i) at (0,2.2) {Interrupt handler};
+  \node[l,osboxg] (c) at (0,1.0) {Device controller (hardware)};
+  \node[l,osboxgr] (h) at (0,-0.2) {Device (disk, keyboard, network card)};
+  \foreach \p/\q in {u/k,k/d,d/i,i/c,c/h} {\draw[osarrowd] (\p.south) -- (\q.north);}
+\end{tikzpicture}
+\caption{The layered I/O software stack: each layer hides the details of the one below.}
+\end{figure}
+
+\subsubsection{Life cycle of a blocking read}
+\begin{enumerate}
+\item The process issues a blocking \code{read()}; the system call enters the kernel.
+\item The kernel checks whether the data is already in the buffer cache; if so it is copied to the process and the call returns.
+\item Otherwise the kernel sends a request to the device driver and the process is moved to the \textbf{waiting} state (another process runs).
+\item The driver programs the controller and a DMA transfer is started.
+\item The device transfers the data to memory; when it finishes, the controller raises an \textbf{interrupt}.
+\item The interrupt handler records the completion and wakes the driver, which tells the kernel the request is done.
+\item The kernel copies the data to the process's buffer and makes the process \textbf{ready} again; the system call returns.
+\end{enumerate}
+
+\subsection{Device-Management Functions}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Function} & \hc{Description} & \hc{Example} \\
+Device detection & Identify connected devices & Plug and play \\
+\rowcolor{RowAlt}Driver loading & Load the correct driver for the device & \code{modprobe} in Linux \\
+Device allocation & Assign devices to processes; share or reserve & Printer queue \\
+\rowcolor{RowAlt}Buffering and caching & Temporary storage to smooth speed differences & Disk buffer cache \\
+Error handling & Detect and recover from failures & Retrying a disk read \\
+\rowcolor{RowAlt}Power management & Put idle devices into low-power states & Sleep and wake \\
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{Disk Structure and Disk Scheduling}\label{sec:diskscheduling}
+% =====================================================================
+
+\subsection{Disk Structure}
+A hard disk has one or more circular \textbf{platters} coated with magnetic material, spinning together on a spindle. A \textbf{read--write head} on a moving arm floats over each surface.
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \foreach \r in {0.7,1.2,1.7,2.2} {\draw[ModBlue] (0,0) circle (\r);}
+  \foreach \a in {0,30,...,330} {\draw[ModBlue!50] (\a:0.7) -- (\a:2.2);}
+  \fill[ModOrange!40,even odd rule] (60:1.7) arc (60:90:1.7) -- (90:1.2) arc (90:60:1.2) -- cycle;
+  \draw[ModGreen!60!black,very thick] (0,0) circle (1.45);
+  \node[oslabel,anchor=west,align=left] at (3.0,1.7) {\textbf{platter}: circular disk};
+  \draw[osarrow] (3.0,1.7) -- (1.7,1.55);
+  \node[oslabel,anchor=west,align=left,text=ModGreen!60!black] at (3.0,0.7) {\textbf{track}: one concentric circle};
+  \draw[osarrow,ModGreen!60!black] (3.0,0.7) -- (1.45,0.25);
+  \node[oslabel,anchor=west,align=left,text=ModOrange!80!black] at (3.0,-0.3) {\textbf{sector}: the smallest unit read or written\\(512 bytes or 4 KB)};
+  \draw[osarrow,ModOrange] (3.0,-0.3) -- (1.0,0.95);
+\end{tikzpicture}
+\caption{Surface of a platter: tracks and sectors. The same track on all platters forms a \textbf{cylinder}.}
+\end{figure}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Term} & \hc{Meaning} \\
+Platter, surface & A disk of magnetic material; each platter has two recording surfaces \\
+\rowcolor{RowAlt}Track & A concentric circle on a surface \\
+Sector & The smallest addressable unit of a track (typically 512 bytes or 4 KB) \\
+\rowcolor{RowAlt}Cylinder & The set of tracks at the same distance from the centre on all surfaces \\
+Seek time & Time to move the head to the correct track (cylinder) \\
+\rowcolor{RowAlt}Rotational latency & Time for the wanted sector to rotate under the head; on average half a rotation \\
+Transfer time & Time to read or write the data as it passes under the head \\
+\end{tabularx}
+\end{center}
+
+\subsection{Disk Access Time}
+\[ \text{access time}=\text{seek time}+\text{rotational latency}+\text{transfer time},\qquad
+\text{average latency}=\frac{1}{2}\cdot\frac{60}{\text{RPM}}\text{ s}. \]
+\begin{center}
+\begin{tabular}{ccc}
+\hdr \hc{Spindle speed} & \hc{One rotation} & \hc{Average rotational latency} \\
+5400 RPM & 11.1 ms & 5.56 ms \\
+\rowcolor{RowAlt}7200 RPM & 8.33 ms & 4.17 ms \\
+10\,000 RPM & 6.0 ms & 3.0 ms \\
+\end{tabular}
+\end{center}
+Seek time is usually the largest term, which is why the OS orders requests to reduce head movement. An \textbf{SSD} has no moving parts (no seek time, no rotational latency, access time of about 0.1 ms), so disk-arm scheduling matters much less for it.
+
+\subsection{Disk-Scheduling Algorithms}
+Many processes issue disk requests; while the disk is busy they wait in a queue. The \textbf{disk scheduler} decides which request is served next, with the aim of minimising total head movement (seek time) while staying fair.
+Cylinders are numbered $0$ to $199$ in the main example, and the performance measure is the \textbf{total head movement} in cylinders.
+
+\textbf{Common example.} Request queue (cylinders): \code{98, 183, 37, 122, 14, 124, 65, 67}; the head starts at \textbf{53}; when a direction matters, it is moving towards the higher cylinders. The return sweep of C-SCAN and C-LOOK is counted in the total. (If a book does not count it, subtract the length of the return jump.)
+
+\subsubsection{FCFS (First-Come, First-Served)}
+Serve the requests in the order they arrive. It is fair and simple but gives wild swings of the head and poor performance.
+
+\subsubsection{SSTF (Shortest-Seek-Time-First)}
+Serve the pending request nearest to the current head position. It greatly reduces the movement, but requests far from the head may \textbf{starve} if closer requests keep arriving.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.49\textwidth}\centering
+\begin{tikzpicture}[font=\scriptsize]
+\node[font=\small\bfseries] at (3.30,0.75) {FCFS: 640 cylinders};
+\draw[thick] (0,0) -- (6.60,0);
+\draw (0.00,0.05) -- (0.00,-0.05); \node[above=1pt] at (0.00,0.04) {0};
+\draw (1.66,0.05) -- (1.66,-0.05); \node[above=1pt] at (1.66,0.04) {50};
+\draw (3.32,0.05) -- (3.32,-0.05); \node[above=1pt] at (3.32,0.04) {100};
+\draw (4.97,0.05) -- (4.97,-0.05); \node[above=1pt] at (4.97,0.04) {150};
+\draw (6.60,0.05) -- (6.60,-0.05); \node[above=1pt] at (6.60,0.04) {199};
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (1.76,-0.15) -- (3.25,-0.59);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (3.25,-0.59) -- (6.07,-1.03);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (6.07,-1.03) -- (1.23,-1.47);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (1.23,-1.47) -- (4.05,-1.91);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (4.05,-1.91) -- (0.46,-2.35);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (0.46,-2.35) -- (4.11,-2.79);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (4.11,-2.79) -- (2.16,-3.23);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (2.16,-3.23) -- (2.22,-3.67);
+\fill[ModRed] (1.76,-0.15) circle (1.8pt); \node[right=2pt,ModRed] at (1.76,-0.15) {53};
+\fill[ModBlue] (3.25,-0.59) circle (1.5pt); \node[right=2pt] at (3.25,-0.59) {98};
+\fill[ModBlue] (6.07,-1.03) circle (1.5pt); \node[right=2pt] at (6.07,-1.03) {183};
+\fill[ModBlue] (1.23,-1.47) circle (1.5pt); \node[right=2pt] at (1.23,-1.47) {37};
+\fill[ModBlue] (4.05,-1.91) circle (1.5pt); \node[right=2pt] at (4.05,-1.91) {122};
+\fill[ModBlue] (0.46,-2.35) circle (1.5pt); \node[right=2pt] at (0.46,-2.35) {14};
+\fill[ModBlue] (4.11,-2.79) circle (1.5pt); \node[right=2pt] at (4.11,-2.79) {124};
+\fill[ModBlue] (2.16,-3.23) circle (1.5pt); \node[right=2pt] at (2.16,-3.23) {65};
+\fill[ModBlue] (2.22,-3.67) circle (1.5pt); \node[right=2pt] at (2.22,-3.67) {67};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}\centering
+\begin{tikzpicture}[font=\scriptsize]
+\node[font=\small\bfseries] at (3.30,0.75) {SSTF: 236 cylinders};
+\draw[thick] (0,0) -- (6.60,0);
+\draw (0.00,0.05) -- (0.00,-0.05); \node[above=1pt] at (0.00,0.04) {0};
+\draw (1.66,0.05) -- (1.66,-0.05); \node[above=1pt] at (1.66,0.04) {50};
+\draw (3.32,0.05) -- (3.32,-0.05); \node[above=1pt] at (3.32,0.04) {100};
+\draw (4.97,0.05) -- (4.97,-0.05); \node[above=1pt] at (4.97,0.04) {150};
+\draw (6.60,0.05) -- (6.60,-0.05); \node[above=1pt] at (6.60,0.04) {199};
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (1.76,-0.15) -- (2.16,-0.59);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (2.16,-0.59) -- (2.22,-1.03);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (2.22,-1.03) -- (1.23,-1.47);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (1.23,-1.47) -- (0.46,-1.91);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (0.46,-1.91) -- (3.25,-2.35);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (3.25,-2.35) -- (4.05,-2.79);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (4.05,-2.79) -- (4.11,-3.23);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (4.11,-3.23) -- (6.07,-3.67);
+\fill[ModRed] (1.76,-0.15) circle (1.8pt); \node[right=2pt,ModRed] at (1.76,-0.15) {53};
+\fill[ModBlue] (2.16,-0.59) circle (1.5pt); \node[right=2pt] at (2.16,-0.59) {65};
+\fill[ModBlue] (2.22,-1.03) circle (1.5pt); \node[right=2pt] at (2.22,-1.03) {67};
+\fill[ModBlue] (1.23,-1.47) circle (1.5pt); \node[right=2pt] at (1.23,-1.47) {37};
+\fill[ModBlue] (0.46,-1.91) circle (1.5pt); \node[right=2pt] at (0.46,-1.91) {14};
+\fill[ModBlue] (3.25,-2.35) circle (1.5pt); \node[right=2pt] at (3.25,-2.35) {98};
+\fill[ModBlue] (4.05,-2.79) circle (1.5pt); \node[right=2pt] at (4.05,-2.79) {122};
+\fill[ModBlue] (4.11,-3.23) circle (1.5pt); \node[right=2pt] at (4.11,-3.23) {124};
+\fill[ModBlue] (6.07,-3.67) circle (1.5pt); \node[right=2pt] at (6.07,-3.67) {183};
+\end{tikzpicture}
+\end{minipage}
+\caption{FCFS (640 cylinders) and SSTF (236 cylinders). Red: the starting head position; blue dots: requests; the path goes down the page in time order.}
+\end{figure}
+
+\subsubsection{SCAN (elevator algorithm)}
+The head moves in one direction serving requests on the way until it reaches the \emph{end of the disk}, then reverses and serves the requests on the way back. It behaves like an elevator and cannot starve any request.
+
+\subsubsection{C-SCAN (circular SCAN)}
+The head serves requests in one direction only; on reaching the end it \textbf{returns to the other end at once without serving} and starts again. It gives a more \textbf{uniform waiting time} than SCAN, since a request just behind the head does not have to wait for two sweeps.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.49\textwidth}\centering
+\begin{tikzpicture}[font=\scriptsize]
+\node[font=\small\bfseries] at (3.30,0.75) {SCAN: 331 cylinders};
+\draw[thick] (0,0) -- (6.60,0);
+\draw (0.00,0.05) -- (0.00,-0.05); \node[above=1pt] at (0.00,0.04) {0};
+\draw (1.66,0.05) -- (1.66,-0.05); \node[above=1pt] at (1.66,0.04) {50};
+\draw (3.32,0.05) -- (3.32,-0.05); \node[above=1pt] at (3.32,0.04) {100};
+\draw (4.97,0.05) -- (4.97,-0.05); \node[above=1pt] at (4.97,0.04) {150};
+\draw (6.60,0.05) -- (6.60,-0.05); \node[above=1pt] at (6.60,0.04) {199};
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (1.76,-0.15) -- (2.16,-0.59);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (2.16,-0.59) -- (2.22,-1.03);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (2.22,-1.03) -- (3.25,-1.47);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (3.25,-1.47) -- (4.05,-1.91);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (4.05,-1.91) -- (4.11,-2.35);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (4.11,-2.35) -- (6.07,-2.79);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (6.07,-2.79) -- (6.60,-3.23);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (6.60,-3.23) -- (1.23,-3.67);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (1.23,-3.67) -- (0.46,-4.11);
+\fill[ModRed] (1.76,-0.15) circle (1.8pt); \node[right=2pt,ModRed] at (1.76,-0.15) {53};
+\fill[ModBlue] (2.16,-0.59) circle (1.5pt); \node[right=2pt] at (2.16,-0.59) {65};
+\fill[ModBlue] (2.22,-1.03) circle (1.5pt); \node[right=2pt] at (2.22,-1.03) {67};
+\fill[ModBlue] (3.25,-1.47) circle (1.5pt); \node[right=2pt] at (3.25,-1.47) {98};
+\fill[ModBlue] (4.05,-1.91) circle (1.5pt); \node[right=2pt] at (4.05,-1.91) {122};
+\fill[ModBlue] (4.11,-2.35) circle (1.5pt); \node[right=2pt] at (4.11,-2.35) {124};
+\fill[ModBlue] (6.07,-2.79) circle (1.5pt); \node[right=2pt] at (6.07,-2.79) {183};
+\draw[ModOrange] (6.60,-3.23) circle (1.5pt); \node[right=2pt,ModOrange] at (6.60,-3.23) {199};
+\fill[ModBlue] (1.23,-3.67) circle (1.5pt); \node[right=2pt] at (1.23,-3.67) {37};
+\fill[ModBlue] (0.46,-4.11) circle (1.5pt); \node[right=2pt] at (0.46,-4.11) {14};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}\centering
+\begin{tikzpicture}[font=\scriptsize]
+\node[font=\small\bfseries] at (3.30,0.75) {C-SCAN: 382 cylinders};
+\draw[thick] (0,0) -- (6.60,0);
+\draw (0.00,0.05) -- (0.00,-0.05); \node[above=1pt] at (0.00,0.04) {0};
+\draw (1.66,0.05) -- (1.66,-0.05); \node[above=1pt] at (1.66,0.04) {50};
+\draw (3.32,0.05) -- (3.32,-0.05); \node[above=1pt] at (3.32,0.04) {100};
+\draw (4.97,0.05) -- (4.97,-0.05); \node[above=1pt] at (4.97,0.04) {150};
+\draw (6.60,0.05) -- (6.60,-0.05); \node[above=1pt] at (6.60,0.04) {199};
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (1.76,-0.15) -- (2.16,-0.59);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (2.16,-0.59) -- (2.22,-1.03);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (2.22,-1.03) -- (3.25,-1.47);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (3.25,-1.47) -- (4.05,-1.91);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (4.05,-1.91) -- (4.11,-2.35);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (4.11,-2.35) -- (6.07,-2.79);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (6.07,-2.79) -- (6.60,-3.23);
+\draw[dashed,gray,-{Latex[length=1.6mm]}] (6.60,-3.23) -- (0.00,-3.67);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (0.00,-3.67) -- (0.46,-4.11);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (0.46,-4.11) -- (1.23,-4.55);
+\fill[ModRed] (1.76,-0.15) circle (1.8pt); \node[right=2pt,ModRed] at (1.76,-0.15) {53};
+\fill[ModBlue] (2.16,-0.59) circle (1.5pt); \node[right=2pt] at (2.16,-0.59) {65};
+\fill[ModBlue] (2.22,-1.03) circle (1.5pt); \node[right=2pt] at (2.22,-1.03) {67};
+\fill[ModBlue] (3.25,-1.47) circle (1.5pt); \node[right=2pt] at (3.25,-1.47) {98};
+\fill[ModBlue] (4.05,-1.91) circle (1.5pt); \node[right=2pt] at (4.05,-1.91) {122};
+\fill[ModBlue] (4.11,-2.35) circle (1.5pt); \node[right=2pt] at (4.11,-2.35) {124};
+\fill[ModBlue] (6.07,-2.79) circle (1.5pt); \node[right=2pt] at (6.07,-2.79) {183};
+\draw[ModOrange] (6.60,-3.23) circle (1.5pt); \node[right=2pt,ModOrange] at (6.60,-3.23) {199};
+\draw[ModOrange] (0.00,-3.67) circle (1.5pt); \node[right=2pt,ModOrange] at (0.00,-3.67) {0};
+\fill[ModBlue] (0.46,-4.11) circle (1.5pt); \node[right=2pt] at (0.46,-4.11) {14};
+\fill[ModBlue] (1.23,-4.55) circle (1.5pt); \node[right=2pt] at (1.23,-4.55) {37};
+\end{tikzpicture}
+\end{minipage}
+\caption{SCAN (331 cylinders) and C-SCAN (382 cylinders, including the return jump, drawn dashed). The orange circles at 199 and 0 are the disk ends, which carry no request.}
+\end{figure}
+
+\subsubsection{LOOK and C-LOOK}
+LOOK is SCAN that goes only as far as the \textbf{last request} in each direction, then reverses; C-LOOK is C-SCAN that jumps back to the \emph{first} (lowest) pending request instead of the end of the disk. Neither wastes movement on the empty region at the ends.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.49\textwidth}\centering
+\begin{tikzpicture}[font=\scriptsize]
+\node[font=\small\bfseries] at (3.30,0.75) {LOOK: 299 cylinders};
+\draw[thick] (0,0) -- (6.60,0);
+\draw (0.00,0.05) -- (0.00,-0.05); \node[above=1pt] at (0.00,0.04) {0};
+\draw (1.66,0.05) -- (1.66,-0.05); \node[above=1pt] at (1.66,0.04) {50};
+\draw (3.32,0.05) -- (3.32,-0.05); \node[above=1pt] at (3.32,0.04) {100};
+\draw (4.97,0.05) -- (4.97,-0.05); \node[above=1pt] at (4.97,0.04) {150};
+\draw (6.60,0.05) -- (6.60,-0.05); \node[above=1pt] at (6.60,0.04) {199};
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (1.76,-0.15) -- (2.16,-0.59);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (2.16,-0.59) -- (2.22,-1.03);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (2.22,-1.03) -- (3.25,-1.47);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (3.25,-1.47) -- (4.05,-1.91);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (4.05,-1.91) -- (4.11,-2.35);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (4.11,-2.35) -- (6.07,-2.79);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (6.07,-2.79) -- (1.23,-3.23);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (1.23,-3.23) -- (0.46,-3.67);
+\fill[ModRed] (1.76,-0.15) circle (1.8pt); \node[right=2pt,ModRed] at (1.76,-0.15) {53};
+\fill[ModBlue] (2.16,-0.59) circle (1.5pt); \node[right=2pt] at (2.16,-0.59) {65};
+\fill[ModBlue] (2.22,-1.03) circle (1.5pt); \node[right=2pt] at (2.22,-1.03) {67};
+\fill[ModBlue] (3.25,-1.47) circle (1.5pt); \node[right=2pt] at (3.25,-1.47) {98};
+\fill[ModBlue] (4.05,-1.91) circle (1.5pt); \node[right=2pt] at (4.05,-1.91) {122};
+\fill[ModBlue] (4.11,-2.35) circle (1.5pt); \node[right=2pt] at (4.11,-2.35) {124};
+\fill[ModBlue] (6.07,-2.79) circle (1.5pt); \node[right=2pt] at (6.07,-2.79) {183};
+\fill[ModBlue] (1.23,-3.23) circle (1.5pt); \node[right=2pt] at (1.23,-3.23) {37};
+\fill[ModBlue] (0.46,-3.67) circle (1.5pt); \node[right=2pt] at (0.46,-3.67) {14};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}\centering
+\begin{tikzpicture}[font=\scriptsize]
+\node[font=\small\bfseries] at (3.30,0.75) {C-LOOK: 322 cylinders};
+\draw[thick] (0,0) -- (6.60,0);
+\draw (0.00,0.05) -- (0.00,-0.05); \node[above=1pt] at (0.00,0.04) {0};
+\draw (1.66,0.05) -- (1.66,-0.05); \node[above=1pt] at (1.66,0.04) {50};
+\draw (3.32,0.05) -- (3.32,-0.05); \node[above=1pt] at (3.32,0.04) {100};
+\draw (4.97,0.05) -- (4.97,-0.05); \node[above=1pt] at (4.97,0.04) {150};
+\draw (6.60,0.05) -- (6.60,-0.05); \node[above=1pt] at (6.60,0.04) {199};
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (1.76,-0.15) -- (2.16,-0.59);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (2.16,-0.59) -- (2.22,-1.03);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (2.22,-1.03) -- (3.25,-1.47);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (3.25,-1.47) -- (4.05,-1.91);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (4.05,-1.91) -- (4.11,-2.35);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (4.11,-2.35) -- (6.07,-2.79);
+\draw[dashed,gray,-{Latex[length=1.6mm]}] (6.07,-2.79) -- (0.46,-3.23);
+\draw[ModBlue,thick,-{Latex[length=1.6mm]}] (0.46,-3.23) -- (1.23,-3.67);
+\fill[ModRed] (1.76,-0.15) circle (1.8pt); \node[right=2pt,ModRed] at (1.76,-0.15) {53};
+\fill[ModBlue] (2.16,-0.59) circle (1.5pt); \node[right=2pt] at (2.16,-0.59) {65};
+\fill[ModBlue] (2.22,-1.03) circle (1.5pt); \node[right=2pt] at (2.22,-1.03) {67};
+\fill[ModBlue] (3.25,-1.47) circle (1.5pt); \node[right=2pt] at (3.25,-1.47) {98};
+\fill[ModBlue] (4.05,-1.91) circle (1.5pt); \node[right=2pt] at (4.05,-1.91) {122};
+\fill[ModBlue] (4.11,-2.35) circle (1.5pt); \node[right=2pt] at (4.11,-2.35) {124};
+\fill[ModBlue] (6.07,-2.79) circle (1.5pt); \node[right=2pt] at (6.07,-2.79) {183};
+\fill[ModBlue] (0.46,-3.23) circle (1.5pt); \node[right=2pt] at (0.46,-3.23) {14};
+\fill[ModBlue] (1.23,-3.67) circle (1.5pt); \node[right=2pt] at (1.23,-3.67) {37};
+\end{tikzpicture}
+\end{minipage}
+\caption{LOOK (299 cylinders) and C-LOOK (322 cylinders, including the return jump).}
+\end{figure}
+
+\begin{center}
+\begin{tabular}{lp{9.3cm}c}
+\hdr \hc{Algorithm} & \hc{Service order} & \hc{Total movement} \\
+FCFS & \scriptsize 53 $\to$ 98 $\to$ 183 $\to$ 37 $\to$ 122 $\to$ 14 $\to$ 124 $\to$ 65 $\to$ 67 & 640 \\
+\rowcolor{RowAlt}SSTF & \scriptsize 53 $\to$ 65 $\to$ 67 $\to$ 37 $\to$ 14 $\to$ 98 $\to$ 122 $\to$ 124 $\to$ 183 & 236 \\
+SCAN & \scriptsize 53 $\to$ 65 $\to$ 67 $\to$ 98 $\to$ 122 $\to$ 124 $\to$ 183 $\to$ 199 $\to$ 37 $\to$ 14 & 331 \\
+\rowcolor{RowAlt}C-SCAN & \scriptsize 53 $\to$ 65 $\to$ 67 $\to$ 98 $\to$ 122 $\to$ 124 $\to$ 183 $\to$ 199 $\to$ 0 $\to$ 14 $\to$ 37 & 382 \\
+LOOK & \scriptsize 53 $\to$ 65 $\to$ 67 $\to$ 98 $\to$ 122 $\to$ 124 $\to$ 183 $\to$ 37 $\to$ 14 & 299 \\
+\rowcolor{RowAlt}C-LOOK & \scriptsize 53 $\to$ 65 $\to$ 67 $\to$ 98 $\to$ 122 $\to$ 124 $\to$ 183 $\to$ 14 $\to$ 37 & 322 \\
+\end{tabular}
+\end{center}
+
+\subsubsection{Comparison and choice of algorithm}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l l Y Y}
+\hdr \hc{Algorithm} & \hc{Starvation?} & \hc{Pros} & \hc{Cons} \\
+FCFS & No & Fair, simple & Long head movement \\
+\rowcolor{RowAlt}SSTF & \textbf{Yes} & Small movement, good throughput & Starvation of distant requests \\
+SCAN & No & Good under heavy load & Longer wait for requests just behind the head; travels to the disk end \\
+\rowcolor{RowAlt}C-SCAN & No & Uniform waiting time & Extra movement for the return \\
+LOOK & No & No useless travel to the ends & Slightly more complex \\
+\rowcolor{RowAlt}C-LOOK & No & Uniform waiting time without useless travel & Slightly more complex \\
+\end{tabularx}
+\end{center}
+SSTF is common and reasonable for light loads; LOOK and C-LOOK are good defaults for heavily loaded general-purpose systems, since they avoid starvation. The best choice depends on the request pattern, which in turn depends on the file-allocation method (contiguous files give short seeks, scattered blocks long ones).
+
+\begin{suppbox}[Supplementary: disk formatting, boot block and bad blocks]
+\textbf{Low-level formatting} divides the disk into sectors the controller can read and write. The OS then \textbf{partitions} the disk and creates a file system in each partition (\textbf{logical formatting}). The \textbf{boot block} holds the bootstrap code that loads the OS (Module~2). Blocks that fail are marked as \textbf{bad blocks} and replaced by spare ones (sector sparing).
+\end{suppbox}
+
+% =====================================================================
+\section{Protection and Security}
+% =====================================================================
+
+\subsection{Protection vs.\ Security}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Term} & \hc{Meaning} & \hc{Focus} \\
+Protection & Mechanisms that control the \textbf{access of processes and users to the resources} defined by the system (files, memory, CPU, devices) & Internal: who may use what, and how \\
+\rowcolor{RowAlt}Security & Defence of the system against \textbf{internal and external threats}: unauthorised access, destruction, modification, denial of service & Overall: users, networks, physical access, attackers \\
+\end{tabularx}
+\end{center}
+Protection is a prerequisite for security, but a system can have good protection and still be insecure (for example if an attacker steals a user's password).
+
+\subsection{Principles of Protection}
+\begin{itemize}
+\item \textbf{Principle of least privilege}: every program and user should have only the access rights it needs to do its job, and no more. Damage from a bug or an attack is then limited.
+\item \textbf{Need to know}: a process may access only the objects it currently needs.
+\item \textbf{Separation of policy and mechanism}: the \emph{mechanism} is \emph{how} access is checked and enforced (for example permission bits); the \emph{policy} is \emph{what} is allowed (who gets which rights). Separating them lets the policy change without rebuilding the mechanism.
+\end{itemize}
+
+\subsection{Domain of Protection and the Access Matrix}
+A computer system has \textbf{objects} (hardware such as the CPU and disks, and software such as files, programs and semaphores). A \textbf{domain} is a set of \textbf{access rights}: pairs $\langle\text{object},\text{rights}\rangle$. A process runs within a domain and can use only the objects and operations that domain allows. In UNIX a domain corresponds to a user (or group): a process runs with the rights of the user who started it.
+
+The \textbf{access matrix} models protection: rows are domains (subjects), columns are objects, and entry $(i,j)$ lists the operations that domain $i$ may perform on object $j$.
+\begin{center}
+\begin{tabular}{>{\bfseries}lccccc}
+\hdr \hc{Subject} & \hc{F1} & \hc{F2} & \hc{F3} & \hc{F4} & \hc{D1} \\
+User A & R & R, W & -- & -- & X \\
+\rowcolor{RowAlt}User B & -- & R & R, W & -- & -- \\
+User C & R, W & -- & R & R, W & R \\
+\rowcolor{RowAlt}Admin & R, W & R, W & R, W & R, W & R, W \\
+\end{tabular}
+\end{center}
+R $=$ read, W $=$ write, X $=$ execute; F1--F4 are files, D1 is a device or directory; a dash means no access.
+
+\textbf{Implementation of the matrix.} The matrix is mostly empty, so it is stored in pieces:
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Method} & \hc{Description} & \hc{Example from the matrix} \\
+Access-control list (ACL) & The matrix is stored \textbf{by column}: each \emph{object} has a list of $\langle$domain, rights$\rangle$ & F2: (User A, R, W), (User B, R), (Admin, R, W) \\
+\rowcolor{RowAlt}Capability list & The matrix is stored \textbf{by row}: each \emph{domain} has a list of $\langle$object, rights$\rangle$ (capabilities), which must be protected from forgery & User A: (F1, R), (F2, R, W), (D1, X) \\
+\end{tabularx}
+\end{center}
+ACLs make it easy to see who can access an object and to revoke access; capability lists make it easy to see everything a subject can do. Most general-purpose systems use ACLs (including the UNIX permission bits, a short ACL with three entries).
+
+\subsection{File Protection in UNIX/Linux}
+Each file has an \textbf{owner}, a \textbf{group} and three sets of permissions: for the \emph{owner} (user), the \emph{group} and \emph{others}. Each set has three bits:
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l c Y Y}
+\hdr \hc{Bit} & \hc{Octal value} & \hc{On a file} & \hc{On a directory} \\
+r (read) & 4 & Read the contents & List the names in it \\
+\rowcolor{RowAlt}w (write) & 2 & Modify the contents & Create, delete or rename entries \\
+x (execute) & 1 & Run it as a program & Enter it and access entries by name \\
+\end{tabularx}
+\end{center}
+\par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=bash,caption={Permissions in practice},captionpos=b]
+$ ls -l file.txt
+-rw-r--r-- 1 alice staff 1024 Jan 15 10:30 file.txt
+#  owner rw-, group r--, others r--   =>  octal 644
+
+chmod 755 script.sh    # rwxr-xr-x : owner all, group and others read+execute
+chmod 640 notes.txt    # rw-r----- : owner rw, group r, others nothing
+chmod u+x prog         # add execute for the owner
+chmod 777 file         # rwxrwxrwx : everyone may do everything (insecure)
+\end{lstlisting}\end{minipage}\par
+Each octal digit is the sum of the bits: for \code{755}, owner $=4+2+1=7$ (\code{rwx}), group $=4+1=5$ (\code{r-x}), others $=5$ (\code{r-x}).
+
+% =====================================================================
+\section{Authentication and Authorisation}
+% =====================================================================
+
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Term} & \hc{Question it answers} & \hc{Example} \\
+Authentication & \emph{Who are you?}: verifying the identity of a user or process & Logging in with a password \\
+\rowcolor{RowAlt}Authorisation & \emph{What are you allowed to do?}: deciding which operations the authenticated identity may perform on which objects & File permissions, access-control lists \\
+\end{tabularx}
+\end{center}
+Authentication comes first; authorisation is then applied to every access request.
+
+\subsection{Authentication Methods}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Factor} & \hc{Examples} & \hc{Typical weakness} \\
+Something you \textbf{know} & Password, PIN & Can be guessed, stolen or phished \\
+\rowcolor{RowAlt}Something you \textbf{have} & Smart card, hardware token, phone (one-time code) & Can be lost or stolen \\
+Something you \textbf{are} & Fingerprint, face, iris (biometrics) & Cannot be changed if compromised; false accepts and rejects \\
+\rowcolor{RowAlt}Something you \textbf{do} & Typing rhythm, signature & Variable; used as an extra signal \\
+Somewhere you \textbf{are} & Network address, GPS location & Can be faked; used as a supporting condition \\
+\end{tabularx}
+\end{center}
+\textbf{Multi-factor authentication (MFA)} combines two or more \emph{different} factors, for example a password plus a code sent to a phone. An attacker must defeat all of them, so MFA is much stronger than a password alone.
+
+\subsection{Password Security}
+\begin{itemize}
+\item The system should not store passwords in clear text. It stores a \textbf{hash} of the password, combined with a random \textbf{salt}, and compares the hash of what the user types.
+\item Attacks: \textbf{brute force} (trying all combinations), \textbf{dictionary attack} (trying common words and leaked passwords), \textbf{phishing} and shoulder surfing.
+\item Defences: long, random passwords; account lockout or delay after failed attempts; MFA; one-time passwords.
+\item \emph{Password-space example}: an 8-character password from 26 lower-case letters has $26^8\approx2.1\times10^{11}$ possibilities; from 62 characters (upper and lower case letters and digits) it has $62^8\approx2.2\times10^{14}$, about 1000 times more (see Question~\ref{m5:pw}).
+\end{itemize}
+
+% =====================================================================
+\section{Access-Control Models and Policy Enforcement}
+% =====================================================================
+
+\subsection{Discretionary Access Control (DAC)}
+The \textbf{owner} of an object decides who may access it, and may pass rights on to others. UNIX permissions and ACLs are DAC.
+\textbf{Advantage}: flexible and simple. \textbf{Weakness}: a user, or a Trojan horse running as the user, can give away or leak the owner's data, because the system itself does not restrict this.
+
+\subsection{Mandatory Access Control (MAC)}
+A \textbf{system-wide policy}, set by an administrator and enforced by the OS, decides access. Users cannot change it. Every subject has a \textbf{clearance} and every object a \textbf{classification}, taken from ordered levels such as
+\[ \text{Top Secret (TS)}>\text{Secret (S)}>\text{Confidential (C)}>\text{Unclassified (U)}. \]
+The classic confidentiality model is \textbf{Bell--LaPadula}:
+\begin{itemize}
+\item \textbf{Simple security property (no read up)}: a subject may read an object only if its clearance is \emph{greater than or equal to} the object's classification.
+\item \textbf{$*$-property (no write down)}: a subject may write an object only if the object's classification is \emph{greater than or equal to} the subject's clearance. This stops a Secret process from copying secrets into an Unclassified file.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+  \tikzset{lv/.style={osbox,minimum width=2.6cm,minimum height=0.75cm,font=\small},
+           sb/.style={osbox,minimum width=2.0cm,minimum height=1.0cm,align=center,fill=ModBlue!15,font=\small},
+           rd/.style={osarrow,ModGreen!60!black},
+           wr/.style={osarrow,ModOrange},
+           no/.style={-{Latex[length=2.2mm]},thick,dashed,ModRed}}
+  \foreach \dx/\nm/\ttl in {0/a/{(a) Read: no read up},8.4/b/{(b) Write: no write down}} {
+    \begin{scope}[xshift=\dx cm]
+      \node[font=\bfseries\small] at (3.4,4.5) {\ttl};
+      \node[lv,osboxr] (ts\nm) at (0,3.6) {Top Secret};
+      \node[lv,osboxo] (s\nm) at (0,2.4) {Secret};
+      \node[lv,osboxg] (c\nm) at (0,1.2) {Confidential};
+      \node[lv,osboxgr] (u\nm) at (0,0.0) {Unclassified};
+      \node[sb] (sub\nm) at (6.0,2.4) {Subject:\\Secret};
+    \end{scope}}
+  % (a) reads
+  \draw[no] (tsa.east) -- node[pos=0.5,sloped,font=\large\bfseries,text=ModRed]{$\times$} (suba.north west);
+  \draw[rd] (sa.east) -- (suba.west);
+  \draw[rd] (ca.east) -- (suba.south west);
+  \draw[rd] (ua.east) to[bend right=12] (suba.south);
+  % (b) writes
+  \draw[wr] (subb.north west) -- (tsb.east);
+  \draw[wr] (subb.west) -- (sb.east);
+  \draw[no] (subb.south west) -- node[pos=0.5,sloped,font=\large\bfseries,text=ModRed]{$\times$} (cb.east);
+  \draw[no] (subb.south) to[bend left=12] node[pos=0.5,sloped,font=\large\bfseries,text=ModRed]{$\times$} (ub.east);
+\end{tikzpicture}
+\caption{Bell--LaPadula for a subject with Secret clearance: green arrows are allowed, dashed red arrows are forbidden. It reads S, C and U (down or level) and writes S and TS (up or level).}
+\end{figure}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Subject with clearance} & \hc{May read} & \hc{May write} \\
+Secret & Unclassified, Confidential, Secret (\emph{not} Top Secret) & Secret, Top Secret (\emph{not} Unclassified or Confidential) \\
+\rowcolor{RowAlt}Confidential & Unclassified, Confidential & Confidential, Secret, Top Secret \\
+Top Secret & All levels & Top Secret only \\
+\end{tabularx}
+\end{center}
+\begin{notebox}[A common mistake]
+Do not confuse the two rules: reading is allowed \emph{down and level}, writing \emph{up and level}. A Secret subject can therefore write to Top Secret, but not to Confidential.
+\end{notebox}
+\begin{suppbox}
+The \textbf{Biba} model is the integrity counterpart: ``no read down, no write up''. Linux systems implement MAC with frameworks such as \textbf{SELinux} and \textbf{AppArmor}.
+\end{suppbox}
+
+\subsection{Role-Based Access Control (RBAC)}
+Permissions are attached to \textbf{roles}, and users are assigned roles: $\text{user}\to\text{role(s)}\to\text{permissions}$. Changing a person's job means changing the role assignment, not editing many permissions; roles support least privilege and separation of duties.
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Role} & \hc{Permissions} \\
+Administrator & All system resources \\
+\rowcolor{RowAlt}Manager & Sales reports, HR data of the department \\
+Employee & Own records only \\
+\rowcolor{RowAlt}Guest & Public information only \\
+\end{tabularx}
+\end{center}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y Y}
+\hdr \hc{Model} & \hc{Who decides?} & \hc{Basis} & \hc{Typical use} \\
+DAC & The object's owner & Identity and owner-set permissions & Ordinary file systems \\
+\rowcolor{RowAlt}MAC & The system administrator or security policy & Security labels (clearance versus classification) & Military and high-security systems \\
+RBAC & The administrator, through roles & Job function & Enterprises, databases, applications \\
+\end{tabularx}
+\end{center}
+
+\subsection{Policy Enforcement}
+A \textbf{security policy} states what is allowed (for example ``only the owner may delete a file'' or ``Secret data may not flow to Unclassified files''). \textbf{Policy enforcement} is making sure every access obeys it.
+The central idea is the \textbf{reference monitor}: a component through which \textbf{every} access by a subject to an object must pass; it consults the policy and either allows or denies the access, and records the decision.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{n/.style={osbox,minimum width=2.4cm,minimum height=1.0cm,align=center,font=\small}}
+  \node[n,osboxgr] (sub) at (0,0) {Subject\\(process)};
+  \node[n,osboxo,minimum width=3.0cm,minimum height=1.4cm] (rm) at (5.4,0) {\textbf{Reference monitor}\\(OS kernel)};
+  \node[n,osboxg] (obj) at (10.8,0) {Object\\(file, device)};
+  \node[n,osboxp] (pol) at (5.4,2.6) {Security policy\\(rules, labels, ACLs)};
+  \node[n,osboxgr] (log) at (5.4,-2.6) {Audit log};
+  \draw[osarrow] (sub) -- node[above,oslabel]{access request} (rm);
+  \draw[osarrow] (rm) -- node[above,oslabel]{if allowed} (obj);
+  \draw[osarrow] (pol) -- node[right,oslabel]{rules} (rm);
+  \draw[osarrow] (rm) -- node[right,oslabel]{record} (log);
+  \draw[osarrow,ModRed,dashed] (rm.south west) to[bend left=25] node[below,oslabel,text=ModRed]{denied} (sub.south east);
+\end{tikzpicture}
+\caption{A reference monitor mediates every access, checks it against the policy and logs it.}
+\end{figure}
+
+A reference monitor should satisfy three properties: it is \textbf{always invoked} (complete mediation), it is \textbf{tamper-proof}, and it is \textbf{small enough to verify}.
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Enforcement mechanism} & \hc{How it enforces the policy} \\
+Hardware protection & Kernel/user mode and the MMU stop a process from touching another process's memory or from executing privileged instructions \\
+\rowcolor{RowAlt}System-call checks & The kernel checks permissions on each \code{open}, \code{read}, \code{write}, \code{exec} against the file's owner, group and mode bits, or its ACL \\
+Mandatory-policy frameworks & SELinux and AppArmor (Linux) apply system-wide rules to every process, even those run by root \\
+\rowcolor{RowAlt}Sandboxing & An application runs with a restricted set of rights (for example mobile-app permissions) \\
+Network policy & Firewalls allow or block traffic according to rules \\
+\rowcolor{RowAlt}Auditing and logging & Records of access decisions (\code{syslog}, the Windows event log) allow violations to be detected and investigated \\
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{Security Threats and Measures}
+% =====================================================================
+
+\subsection{Threats}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Threat} & \hc{Description} & \hc{Example} \\
+Virus & Code that attaches itself to a legitimate program and spreads when the program is run & File infectors, macro viruses \\
+\rowcolor{RowAlt}Worm & Self-replicating program that spreads across a network by itself & Morris worm (1988) \\
+Trojan horse & Malicious code disguised as a useful program & Fake antivirus or free utility \\
+\rowcolor{RowAlt}Logic bomb, back door & Code that activates on a condition; a hidden entry point that bypasses authentication & --- \\
+Ransomware & Encrypts the victim's files and demands payment & WannaCry (2017) \\
+\rowcolor{RowAlt}Denial of service (DoS, DDoS) & Overwhelms a system with requests so legitimate users cannot be served & SYN flood \\
+Phishing & Tricks a user into revealing credentials or running malware & A fake bank e-mail \\
+\rowcolor{RowAlt}Man-in-the-middle & The attacker intercepts and may alter communication between two parties & Rogue Wi-Fi hotspot \\
+Buffer overflow, SQL injection & Input larger than a buffer overwrites memory; input containing SQL code is executed by the database & \code{' OR '1'='1} \\
+\end{tabularx}
+\end{center}
+
+\subsection{Security Measures}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Measure} & \hc{Purpose} & \hc{Examples} \\
+Encryption & Confidentiality and integrity of stored and transmitted data: \emph{symmetric} (one shared key) and \emph{asymmetric} (public/private key pair) & AES; RSA; TLS \\
+\rowcolor{RowAlt}Firewall & Filters network traffic by rules & \code{iptables}/\code{nftables}, hardware firewalls \\
+Intrusion detection and prevention & Detects (and blocks) suspicious activity & Snort, Suricata \\
+\rowcolor{RowAlt}Anti-malware and patching & Detects known malware; fixes known vulnerabilities & ClamAV, OS updates \\
+Auditing & Records events for detection and investigation & \code{syslog}, Windows event log \\
+\rowcolor{RowAlt}Backup & Recovery after loss or attack & Full and incremental backups \\
+\end{tabularx}
+\end{center}
+
+\subsection{UNIX/Linux Security Commands}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Command} & \hc{Purpose} \\
+\code{chmod} & Change file permissions \\
+\rowcolor{RowAlt}\code{chown}, \code{chgrp} & Change the owner or group of a file \\
+\code{passwd} & Change a password \\
+\rowcolor{RowAlt}\code{umask} & Set the default permissions removed from new files \\
+\code{sudo} & Run a command with administrator (root) privileges \\
+\rowcolor{RowAlt}\code{ssh} & Secure remote login with encrypted communication \\
+\code{iptables} / \code{nft} & Configure the packet-filtering firewall \\
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{Quick Revision Notes}
+% =====================================================================
+
+\subsection{Key Formulae}
+\begin{center}
+{\renewcommand{\arraystretch}{1.7}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y}
+\hdr \hc{Quantity} & \hc{Formula} \\
+Disk access time & seek time $+$ rotational latency $+$ transfer time \\
+\rowcolor{RowAlt}Average rotational latency & $\dfrac{1}{2}\times\dfrac{60}{\text{RPM}}$ seconds \\
+Transfer time & $\dfrac{\text{data size}}{\text{transfer rate}}$ \\
+\rowcolor{RowAlt}Total head movement & $\sum|\text{next cylinder}-\text{current cylinder}|$ (return jump of C-SCAN/C-LOOK counted) \\
+Pointers per index block & $\dfrac{\text{block size}}{\text{pointer size}}$ \\
+\rowcolor{RowAlt}Maximum inode file size & $\text{block size}\times\big(12+P+P^2+P^3\big)$, where $P$ is the pointers per block \\
+Bit-vector size & number of blocks bits, i.e.\ $\dfrac{\text{disk size}}{\text{block size}}$ bits \\
+\rowcolor{RowAlt}Contiguous allocation & block $Q$ is at $\text{start}+Q$ \\
+Octal permission & r $=4$, w $=2$, x $=1$; sum for owner, group, others \\
+\end{tabularx}}
+\end{center}
+
+\subsection{Disk Scheduling at a Glance}
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\hdr \hc{Algorithm} & \hc{Rule} & \hc{Total for the example (head 53)} \\
+FCFS & Arrival order & 640 \\
+\rowcolor{RowAlt}SSTF & Closest request next & 236 \\
+SCAN & Sweep to the disk end, then reverse & 331 \\
+\rowcolor{RowAlt}C-SCAN & Sweep to the end, return to 0 at once, sweep again & 382 \\
+LOOK & Sweep to the last request, then reverse & 299 \\
+\rowcolor{RowAlt}C-LOOK & Sweep to the last request, jump to the first request & 322 \\
+\end{tabularx}
+\end{center}
+
+\subsection{Points to Remember}
+\begin{enumerate}
+\item A file is data plus metadata; the open-file tables avoid searching the directory on every access.
+\item Sequential access follows the pointer; direct access reads block $n$ at once; indexed access finds the block through an index.
+\item Directory structures evolved from single-level to two-level, tree, acyclic graph (sharing, links) and general graph (cycles are a problem).
+\item A hard link is another name for the same inode; a symbolic link stores a path and can dangle.
+\item Contiguous allocation: fast but external fragmentation; linked: no fragmentation but slow random access; indexed (UNIX inode): good balance.
+\item A file server gives clients transparent access to remote files (NFS, SMB); a stateless server keeps no state between requests.
+\item I/O methods: polling wastes CPU, interrupts free it but cost per event, DMA moves whole blocks without the CPU.
+\item A device driver hides the controller's details behind a uniform interface; in a monolithic kernel it runs in kernel mode.
+\item Seek time dominates disk access time; SSTF can starve requests; SCAN/LOOK and their circular forms do not.
+\item Protection is about controlling access; security is defence against threats. Authentication proves identity; authorisation decides what is allowed.
+\item DAC: the owner decides; MAC: the system policy decides (Bell--LaPadula: no read up, no write down); RBAC: permissions come from roles.
+\item A reference monitor enforces the policy by mediating every access (always invoked, tamper-proof, small).
+\end{enumerate}
+
+% =====================================================================
+\section{Practice Questions}
+% =====================================================================
+
+\subsection{Short Answer (2--3 marks)}
+\begin{enumerate}[label=\arabic*.]
+\item What is a file? List any five file attributes.
+\item Differentiate between sequential and direct file access.
+\item What is the purpose of the open-file table?
+\item What is a directory? List the different directory structures.
+\item Explain the difference between hard links and soft links.
+\item What is a file server? Give two examples of remote file systems.
+\item What is spooling? Why is it used for printers?
+\item What is a device driver? Why is it needed?
+\item What is DMA? How does it improve I/O efficiency?
+\item Define seek time, rotational latency and transfer time.
+\item What is the difference between protection and security?
+\item Differentiate between authentication and authorisation.
+\item Differentiate between DAC and MAC.
+\item What is a reference monitor?
+\item What is internal fragmentation in a file system?
+\end{enumerate}
+
+\subsection{Medium Answer (5--7 marks)}
+\begin{enumerate}[label=\arabic*.,start=16]
+\item Compare contiguous, linked and indexed file allocation, with diagrams.
+\item Explain the UNIX inode structure and how it supports large files.
+\item Explain free-space management: bit vector, linked list, grouping and counting.
+\item Explain the three methods of I/O communication (programmed, interrupt-driven, DMA).
+\item Explain the layered structure of the I/O software and the role of the device driver.
+\item Explain SCAN and C-SCAN with an example.
+\item Explain the access matrix and its implementation by ACLs and capability lists.
+\item Explain the Bell--LaPadula model.
+\end{enumerate}
+
+\subsection{Long Answer (10--15 marks)}
+\begin{enumerate}[label=\arabic*.,start=24]
+\item Explain the directory structures (single-level, two-level, tree, acyclic graph, general graph) with their advantages and disadvantages.
+\item Explain the complete file-system architecture from the user's view down to the hardware, including all layers.
+\item Describe the role of a file server. Explain how remote files are accessed and the issues involved (naming, caching, stateless versus stateful servers).
+\item Explain all the disk-scheduling algorithms with an example queue and compare them.
+\item Explain authentication methods and multi-factor authentication. How is authorisation related?
+\item Describe the access-control models DAC, MAC and RBAC and compare them.
+\item Explain policy enforcement and the reference monitor with examples of enforcement mechanisms.
+\item Describe the main security threats and the measures used against them.
+\end{enumerate}
+
+\subsection{Numerical Practice}
+\begin{enumerate}[label=\arabic*.,ref=\arabic*,start=32]
+\item\label{m5:disk1} The disk has cylinders 0 to 199. The request queue is \code{55, 58, 39, 18, 90, 160, 150, 38, 184}; the head is at 50 and moving towards the higher cylinders. Find the total head movement for FCFS, SSTF, SCAN, C-SCAN, LOOK and C-LOOK.
+\item\label{m5:disk2} The disk has cylinders 0 to 99. The queue is \code{45, 21, 67, 90, 4, 50, 89, 52, 61, 87}; the head is at 50 and moving towards cylinder 0. Find the total head movement for the six algorithms.
+\item\label{m5:access} A disk has 5 ms seek time, a speed of 7200 RPM and a transfer rate of 50 MB/s. Find the time to read a 100 KB file stored in consecutive blocks (take 100 KB $=0.1$ MB).
+\item\label{m5:cap} A disk has 8 platters (two surfaces each), 1024 cylinders, 256 sectors per track and 512 bytes per sector. Find its capacity. If the seek time is 8 ms, the speed 5400 RPM and the transfer rate 40 MB/s, find the time to read a 256 KB file (1 MB $=1024$ KB, file stored contiguously).
+\item\label{m5:contig} The block size is 4 KB. A 200 KB file is to be allocated contiguously. The free holes are blocks 50--80, 120--200 and 300--400. Which hole does best fit use? How much internal fragmentation results, and what is left?
+\item\label{m5:inode} A UNIX-style inode has 12 direct pointers and one single, one double and one triple indirect pointer. Each pointer is 4 bytes. Find the maximum file size for (a) 4 KB blocks and (b) 1 KB blocks.
+\item\label{m5:seq} A file has 2000 blocks; seek 8 ms, rotational latency 4 ms, transfer 0.5 ms per block. Compare the time to reach block 800 sequentially and directly.
+\item\label{m5:bitmap} A 16-block disk has the bit vector \code{0110100111000101} (1 $=$ free). List the free blocks and find the first three blocks a first-free allocation would give. How large is the bit vector of a 2 TB disk with 8 KB blocks?
+\item\label{m5:dma} A device transfers 512 KB. With interrupt-driven I/O, one interrupt per byte costs 1.5~$\mu$s of CPU time. With DMA in 4 KB blocks, each block costs 40~$\mu$s of setup and 8~$\mu$s of interrupt handling. Compare the CPU time.
+\item\label{m5:perm} (a) Write the permission string for \code{chmod 754}. (b) Give the octal mode for \code{rw-r-----}. (c) With \code{umask 022}, what are the default modes of a new file (base mode 666) and a new directory (base mode 777)?
+\item\label{m5:blp} In the Bell--LaPadula model, which objects (U, C, S, TS) can a subject with Confidential clearance read and write? Can a Secret process copy a Secret file into an Unclassified file?
+\item\label{m5:matrix} Using the access matrix in this module: (a) who can write F1? (b) who can read F3? (c) write the ACL of F1; (d) write the capability list of User B.
+\item\label{m5:pw} An attacker tries $10^9$ passwords per second. How long does a brute-force search of all 8-character passwords take if the characters are (a) 26 lower-case letters, (b) 62 letters and digits?
+\end{enumerate}
+
+\subsection{Multiple Choice Questions}
+\begin{enumerate}[label=\arabic*.,itemsep=5pt]
+\mcq{Which file-allocation method suffers from external fragmentation?}{Linked}{Contiguous}{Indexed}{All of them}
+\mcq{The time to move the disk head to the correct track is called:}{rotational latency}{seek time}{transfer time}{access time}
+\mcq{Which disk-scheduling algorithm can cause starvation?}{FCFS}{SCAN}{SSTF}{C-SCAN}
+\mcq{In UNIX, permission 755 represents:}{rwxr-xr-x}{rw-r--r--}{rwxrwxrwx}{rwx------}
+\mcq{Which I/O method requires the CPU to check the device status continuously?}{Interrupt-driven I/O}{DMA}{Programmed I/O}{Spooling}
+\mcq{A file's inode contains:}{the file name}{the file data}{metadata and block pointers}{the directory entries}
+\mcq{Which directory structure allows cycles?}{Tree}{Two-level}{Acyclic graph}{General graph}
+\mcq{C-SCAN differs from SCAN because:}{it serves requests in both directions}{it returns to the start without serving requests on the way back}{it never reaches the disk end}{it chooses the nearest request}
+\mcq{Which access method lets a program read block $n$ without reading the earlier blocks?}{Sequential}{Direct}{Tape}{Serial}
+\mcq{A device driver is:}{an application program}{a kernel module with a uniform interface to a device}{a file system}{a shell command}
+\mcq{Spooling is most commonly used with:}{the keyboard}{the printer}{main memory}{the CPU}
+\mcq{A stateless file server:}{remembers the open files of each client}{needs each request to carry all the information it needs}{cannot be restarted}{keeps client locks}
+\mcq{Verifying the identity of a user is called:}{authorisation}{authentication}{auditing}{accounting}
+\mcq{The Bell--LaPadula rule ``no write down'' protects:}{integrity}{availability}{confidentiality}{performance}
+\mcq{Which property means a reference monitor is consulted on \emph{every} access?}{Tamper-proofness}{Complete mediation}{Verifiability}{Least privilege}
+\mcq{Which of these implements mandatory access control on Linux?}{chmod}{SELinux}{ssh}{umask}
+\end{enumerate}
+
+% =====================================================================
+\section{Answers and Worked Solutions}\label{sec:solutions5}
+% =====================================================================
+
+\subsection{MCQ Answer Key}
+\begin{center}
+\begin{tabularx}{\textwidth}{c c Y}
+\hdr \hc{Q} & \hc{Answer} & \hc{Reason} \\
+1 & b & Files need contiguous holes, which become fragmented \\
+\rowcolor{RowAlt}2 & b & Seek time is head movement to the track \\
+3 & c & Far requests can wait indefinitely \\
+\rowcolor{RowAlt}4 & a & $7=rwx$, $5=r-x$, $5=r-x$ \\
+5 & c & Polling is busy waiting \\
+\rowcolor{RowAlt}6 & c & The name is in the directory entry, not in the inode \\
+7 & d & Only the general graph allows cycles \\
+\rowcolor{RowAlt}8 & b & C-SCAN returns without serving \\
+9 & b & Direct access by block number \\
+\rowcolor{RowAlt}10 & b & A driver gives a uniform interface to hardware \\
+11 & b & Print jobs are queued \\
+\rowcolor{RowAlt}12 & b & The server keeps no state between requests \\
+13 & b & Authentication proves identity \\
+\rowcolor{RowAlt}14 & c & It stops information flowing to a lower level \\
+15 & b & Complete mediation \\
+\rowcolor{RowAlt}16 & b & SELinux enforces system-wide MAC policy \\
+\end{tabularx}
+\end{center}
+
+\subsection{Solution to Question~\ref{m5:disk1}}
+Queue: 55, 58, 39, 18, 90, 160, 150, 38, 184; head 50, moving up; cylinders 0--199.
+\begin{itemize}
+\item \textbf{FCFS}: $5+3+19+21+72+70+10+112+146=\mathbf{458}$.
+\item \textbf{SSTF} (order 55, 58, 39, 38, 18, 90, 150, 160, 184): $5+3+19+1+20+72+60+10+24=\mathbf{214}$.
+\item \textbf{SCAN}: up to the end, $50\to199$: $149$; then back down to 18: $199-18=181$. Total $\mathbf{330}$.
+\item \textbf{C-SCAN}: $50\to199$ is $149$; jump to 0 is $199$; then $0\to39$ is $39$. Total $\mathbf{387}$.
+\item \textbf{LOOK}: $50\to184$ is $134$; back to 18 is $166$. Total $\mathbf{300}$.
+\item \textbf{C-LOOK}: $134$; jump $184\to18$ is $166$; then $18\to39$ is $21$. Total $\mathbf{321}$.
+\end{itemize}
+\begin{center}
+\begin{tabular}{lp{9.3cm}c}
+\hdr \hc{Algorithm} & \hc{Service order} & \hc{Total movement} \\
+FCFS & \scriptsize 50 $\to$ 55 $\to$ 58 $\to$ 39 $\to$ 18 $\to$ 90 $\to$ 160 $\to$ 150 $\to$ 38 $\to$ 184 & 458 \\
+\rowcolor{RowAlt}SSTF & \scriptsize 50 $\to$ 55 $\to$ 58 $\to$ 39 $\to$ 38 $\to$ 18 $\to$ 90 $\to$ 150 $\to$ 160 $\to$ 184 & 214 \\
+SCAN & \scriptsize 50 $\to$ 55 $\to$ 58 $\to$ 90 $\to$ 150 $\to$ 160 $\to$ 184 $\to$ 199 $\to$ 39 $\to$ 38 $\to$ 18 & 330 \\
+\rowcolor{RowAlt}C-SCAN & \scriptsize 50 $\to$ 55 $\to$ 58 $\to$ 90 $\to$ 150 $\to$ 160 $\to$ 184 $\to$ 199 $\to$ 0 $\to$ 18 $\to$ 38 $\to$ 39 & 387 \\
+LOOK & \scriptsize 50 $\to$ 55 $\to$ 58 $\to$ 90 $\to$ 150 $\to$ 160 $\to$ 184 $\to$ 39 $\to$ 38 $\to$ 18 & 300 \\
+\rowcolor{RowAlt}C-LOOK & \scriptsize 50 $\to$ 55 $\to$ 58 $\to$ 90 $\to$ 150 $\to$ 160 $\to$ 184 $\to$ 18 $\to$ 38 $\to$ 39 & 321 \\
+\end{tabular}
+\end{center}
+
+\subsection{Solution to Question~\ref{m5:disk2}}
+Head at 50 moving towards 0; cylinders 0--99. The request at 50 is served at once (no movement).
+\begin{itemize}
+\item \textbf{FCFS}: $5+24+46+23+86+46+39+37+9+26=\mathbf{341}$.
+\item \textbf{SSTF} (50, 52, 45, 61, 67, 87, 89, 90, 21, 4): $0+2+7+16+6+20+2+1+69+17=\mathbf{140}$.
+\item \textbf{SCAN}: $50\to0$ is $50$; then $0\to90$ is $90$. Total $\mathbf{140}$.
+\item \textbf{C-SCAN}: $50\to0$ is $50$; jump to 99 is $99$; then $99\to52$ is $47$. Total $\mathbf{196}$.
+\item \textbf{LOOK}: $50\to4$ is $46$; then $4\to90$ is $86$. Total $\mathbf{132}$.
+\item \textbf{C-LOOK}: $50\to4$ is $46$; jump $4\to90$ is $86$; then $90\to52$ is $38$. Total $\mathbf{170}$.
+\end{itemize}
+\begin{center}
+\begin{tabular}{lp{9.3cm}c}
+\hdr \hc{Algorithm} & \hc{Service order} & \hc{Total movement} \\
+FCFS & \scriptsize 50 $\to$ 45 $\to$ 21 $\to$ 67 $\to$ 90 $\to$ 4 $\to$ 50 $\to$ 89 $\to$ 52 $\to$ 61 $\to$ 87 & 341 \\
+\rowcolor{RowAlt}SSTF & \scriptsize 50 $\to$ 50 $\to$ 52 $\to$ 45 $\to$ 61 $\to$ 67 $\to$ 87 $\to$ 89 $\to$ 90 $\to$ 21 $\to$ 4 & 140 \\
+SCAN & \scriptsize 50 $\to$ 50 $\to$ 45 $\to$ 21 $\to$ 4 $\to$ 0 $\to$ 52 $\to$ 61 $\to$ 67 $\to$ 87 $\to$ 89 $\to$ 90 & 140 \\
+\rowcolor{RowAlt}C-SCAN & \scriptsize 50 $\to$ 50 $\to$ 45 $\to$ 21 $\to$ 4 $\to$ 0 $\to$ 99 $\to$ 90 $\to$ 89 $\to$ 87 $\to$ 67 $\to$ 61 $\to$ 52 & 196 \\
+LOOK & \scriptsize 50 $\to$ 50 $\to$ 45 $\to$ 21 $\to$ 4 $\to$ 52 $\to$ 61 $\to$ 67 $\to$ 87 $\to$ 89 $\to$ 90 & 132 \\
+\rowcolor{RowAlt}C-LOOK & \scriptsize 50 $\to$ 50 $\to$ 45 $\to$ 21 $\to$ 4 $\to$ 90 $\to$ 89 $\to$ 87 $\to$ 67 $\to$ 61 $\to$ 52 & 170 \\
+\end{tabular}
+\end{center}
+
+\subsection{Solution to Question~\ref{m5:access}}
+Rotational latency $=\dfrac{60}{2\times7200}=4.17$ ms. Transfer time $=0.1/50=2$ ms. Total $=5+4.17+2=\mathbf{11.17}$ ms.
+
+\subsection{Solution to Question~\ref{m5:cap}}
+Surfaces $=8\times2=16$. Capacity $=16\times1024\times256\times512=2^{4}\cdot2^{10}\cdot2^{8}\cdot2^{9}=2^{31}$ bytes $=\mathbf{2}$ GB (2 GiB).
+Latency $=60/(2\times5400)=5.56$ ms; transfer $=(256/1024)/40=0.25/40=6.25$ ms (one seek and one latency, since the file is contiguous).
+Total $=8+5.56+6.25\approx\mathbf{19.8}$ ms.
+
+\subsection{Solution to Question~\ref{m5:contig}}
+The file needs $200/4=50$ blocks. The holes are: blocks 50--80 $=31$ blocks (too small), 120--200 $=81$ blocks, 300--400 $=101$ blocks.
+Best fit takes the \textbf{smallest hole that fits}: the 81-block hole (blocks 120--200). The file occupies blocks 120--169; blocks 170--200 (31 blocks) remain free as a smaller hole.
+\textbf{Internal fragmentation is 0}: 200 KB fills exactly 50 blocks of 4 KB. The remaining free space is \emph{external} (holes of 31, 31 and 101 blocks), not a loss inside the allocation.
+(Worst fit would use the 101-block hole, leaving 51 blocks.)
+
+\subsection{Solution to Question~\ref{m5:inode}}
+\begin{enumerate}[label=(\alph*)]
+\item $4$ KB blocks: $P=4096/4=1024$. Size $=4\text{ KB}\times(12+1024+1024^2+1024^3)\approx48\text{ KB}+4\text{ MB}+4\text{ GB}+4\text{ TB}\approx\mathbf{4}$ TB.
+\item $1$ KB blocks: $P=1024/4=256$. Blocks $=12+256+256^2+256^3=12+256+65\,536+16\,777\,216=16\,843\,020$ blocks $\times1$ KB $\approx\mathbf{16.06}$ GB.
+\end{enumerate}
+
+\subsection{Solution to Question~\ref{m5:seq}}
+Sequential: all 800 blocks are read: $8+4+800\times0.5=\mathbf{412}$ ms. Direct: $8+4+0.5=\mathbf{12.5}$ ms. Direct access is about $33$ times faster.
+
+\subsection{Solution to Question~\ref{m5:bitmap}}
+Bit $i$ describes block $i$: \code{0110100111000101} has 1s at positions $1,2,4,7,8,9,13,15$, so the free blocks are \textbf{1, 2, 4, 7, 8, 9, 13, 15} (8 blocks). First-free allocation of three blocks gives blocks \textbf{1, 2, 4}. (Three \emph{contiguous} blocks are 7, 8, 9.)
+A 2 TB disk with 8 KB blocks has $2^{41}/2^{13}=2^{28}$ blocks, so the bit vector has $2^{28}$ bits $=2^{25}$ bytes $=\mathbf{32}$ MB.
+
+\subsection{Solution to Question~\ref{m5:dma}}
+Interrupt-driven: $524\,288$ bytes $\times1.5\ \mu\text{s}=786\,432\ \mu\text{s}\approx\mathbf{0.79}$ s.
+DMA: $512/4=128$ blocks $\times(40+8)\ \mu\text{s}=6144\ \mu\text{s}\approx\mathbf{6.1}$ ms.
+DMA uses about $128$ times less CPU time. (An illustrative model; real costs vary.)
+
+\subsection{Solution to Question~\ref{m5:perm}}
+\begin{enumerate}[label=(\alph*)]
+\item $7=111\to$ \code{rwx}; $5=101\to$ \code{r-x}; $4=100\to$ \code{r--}. So \code{chmod 754} gives \textbf{rwxr-xr--}.
+\item \code{rw-} $=4+2=6$; \code{r--} $=4$; \code{---} $=0$: mode \textbf{640}.
+\item \code{umask 022} removes write for group and others: files $666-022=\mathbf{644}$ (\code{rw-r--r--}); directories $777-022=\mathbf{755}$ (\code{rwxr-xr-x}).
+\end{enumerate}
+
+\subsection{Solution to Question~\ref{m5:blp}}
+Confidential subject: it can \textbf{read} objects at its level or below: U and C. It can \textbf{write} objects at its level or above: C, S and TS. A Secret process \textbf{cannot} copy a Secret file into an Unclassified file, because that would be writing down (the $*$-property forbids it).
+
+\subsection{Solution to Question~\ref{m5:matrix}}
+\begin{enumerate}[label=(\alph*)]
+\item Write on F1: \textbf{User C} (R, W) and \textbf{Admin} (R, W).
+\item Read on F3: \textbf{User B} (R, W), \textbf{User C} (R) and \textbf{Admin}.
+\item ACL of F1 (the column): (User A, R), (User C, R, W), (Admin, R, W).
+\item Capability list of User B (the row): (F2, R), (F3, R, W).
+\end{enumerate}
+
+\subsection{Solution to Question~\ref{m5:pw}}
+\begin{enumerate}[label=(\alph*)]
+\item $26^8=208\,827\,064\,576\approx2.1\times10^{11}$ combinations; at $10^9$ per second: $\approx209$ s $\approx\mathbf{3.5}$ minutes.
+\item $62^8=218\,340\,105\,584\,896\approx2.2\times10^{14}$; at $10^9$ per second: $\approx218\,340$ s $\approx60.7$ hours $\approx\mathbf{2.5}$ days.
+\end{enumerate}
+The larger alphabet makes the search about $1045$ times longer; length matters even more. Real attackers use dictionaries, so random passwords of sufficient length are needed.
+
+\section*{References and Further Study}
+\begin{itemize}
+\item Silberschatz, Galvin and Gagne, \emph{Operating System Concepts}, Chapters 10--14 and 16--17 (file systems, I/O, mass storage, protection, security; the syllabus text).
+\item Tanenbaum, \emph{Modern Operating Systems}, Chapters 4, 5 and 9.
+\item Stallings, \emph{Operating Systems: Internals and Design Principles}, Chapters 11, 12 and 15.
+\item Linux manual pages: \code{man 2 open}, \code{man 1 chmod}, \code{man 5 nfs}, \code{man 7 inode}.
+\end{itemize}
+
+\end{document}
