@@ -16,9 +16,12 @@ critical-section problem $\cdot$ Deadlock characterisation and handling}
 % =====================================================================
 
 \subsection{Program and Process}
-A \textbf{process} is a program in execution. A program is a passive entity (an executable file on disk); a process
-is an active entity with a program counter, registers, a stack and the resources it is using. One program can
-give rise to many processes (two users running the same editor).
+\begin{notebox}[Definition: Process]
+A \textbf{process} is a \textbf{program in execution}. It has a program counter, registers, a stack, and the
+resources it is using (memory, open files, devices).
+\end{notebox}
+A program is just a file of instructions on disk (passive). A process is that program running (active).
+One program can give rise to many processes, for example two users running the same editor.
 
 \begin{center}
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
@@ -31,7 +34,7 @@ Resources & None & CPU time, memory, open files, I/O devices \\
 \end{center}
 
 \subsection{Process in Memory}
-The memory image of a process has four parts (Figure~\ref{fig:layout}).
+A process in memory has four parts: text, data, heap and stack (Figure~\ref{fig:layout}).
 
 \begin{figure}[H]
 \centering
@@ -55,7 +58,7 @@ The memory image of a process has four parts (Figure~\ref{fig:layout}).
 \end{figure}
 
 \subsection{Process States}
-As a process executes it changes state (Figure~\ref{fig:states}).
+A process changes state as it runs (Figure~\ref{fig:states}).
 
 \begin{figure}[H]
 \centering
@@ -80,30 +83,34 @@ As a process executes it changes state (Figure~\ref{fig:states}).
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y}
 \hdr \hc{State} & \hc{Meaning} \\
 New & The process is being created \\
-\rowcolor{RowAlt}Ready & The process is in memory, waiting to be assigned a CPU \\
-Running & Instructions are being executed on a CPU \\
+\rowcolor{RowAlt}Ready & The process is in memory and waiting for a CPU \\
+Running & Its instructions are being executed on a CPU \\
 \rowcolor{RowAlt}Waiting (blocked) & The process is waiting for an event, such as I/O completion or a signal \\
-Terminated & The process has finished execution \\
+Terminated & The process has finished \\
 \end{tabularx}
 \end{center}
 
 \begin{examtip}
-Know which transitions exist and which do not. \emph{Ready $\to$ Running} (dispatch) is decided by the scheduler;
-\emph{Running $\to$ Ready} happens on a timer interrupt or preemption; \emph{Running $\to$ Waiting} is caused by the
-process itself (an I/O request); \emph{Waiting $\to$ Ready}, never Waiting $\to$ Running directly.
-On any one CPU only one process is Running at a time.
+Know which transitions exist and which do not.
+\emph{Ready $\to$ Running} (dispatch) is chosen by the scheduler.
+\emph{Running $\to$ Ready} happens on a timer interrupt (preemption).
+\emph{Running $\to$ Waiting} happens when the process asks for I/O.
+\emph{Waiting $\to$ Ready} when the event occurs, never Waiting $\to$ Running directly.
+On one CPU only one process is Running at a time.
 \end{examtip}
 
 \subsection{Process Control Block (PCB)}
-The OS represents every process by a \textbf{process control block}, also called a task control block, which holds
-everything needed to stop the process and later resume it.
+\begin{notebox}[Definition: PCB]
+The \textbf{process control block} (also called the task control block) is the data structure the OS keeps for every process.
+It holds everything needed to stop the process and resume it later.
+\end{notebox}
 \begin{center}
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y}
 \hdr \hc{PCB field} & \hc{Contents} \\
 Process state & New, ready, running, waiting, terminated \\
-\rowcolor{RowAlt}Process ID (PID) & Unique identifier; also parent PID \\
+\rowcolor{RowAlt}Process ID (PID) & Unique number of the process; also the parent's PID \\
 Program counter & Address of the next instruction to execute \\
-\rowcolor{RowAlt}CPU registers & Accumulators, index registers, stack pointer and so on, saved on interrupt \\
+\rowcolor{RowAlt}CPU registers & Accumulators, index registers, stack pointer and so on, saved on an interrupt \\
 CPU-scheduling information & Priority, pointers to scheduling queues \\
 \rowcolor{RowAlt}Memory-management information & Base/limit registers, page tables or segment tables \\
 Accounting information & CPU time used, time limits, account numbers \\
@@ -112,10 +119,12 @@ Accounting information & CPU time used, time limits, account numbers \\
 \end{center}
 
 \subsection{Context Switch}
-When the CPU switches from one process to another, the OS \textbf{saves the state of the old process in its PCB and
-loads the saved state of the new process from its PCB}. This is a \textbf{context switch}. It is pure overhead,
-since no useful work is done while it happens; its duration depends on the hardware (number of registers, memory
-management) and is typically a few microseconds.
+\begin{notebox}[Definition: Context switch]
+A \textbf{context switch} is when the CPU moves from one process to another. The OS \textbf{saves the old process's state in its PCB}
+and \textbf{loads the new process's state from its PCB}.
+\end{notebox}
+It is pure overhead, because no useful work is done while it happens. Its time depends on the hardware
+(number of registers, memory management) and is usually a few microseconds.
 
 \begin{figure}[H]
 \centering
@@ -163,22 +172,25 @@ management) and is typically a few microseconds.
 
 \begin{center}
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
-\hdr \hc{Scheduler} & \hc{Role} & \hc{Frequency} \\
-Long-term (job) & Selects which processes are brought into memory from the job pool; controls the degree of multiprogramming & Seconds to minutes (infrequent) \\
-\rowcolor{RowAlt}Short-term (CPU) & Selects which ready process runs next on the CPU & Milliseconds (very frequent; must be fast) \\
-Medium-term & Swaps processes out of memory and back in to reduce the degree of multiprogramming & Occasional \\
+\hdr \hc{Scheduler} & \hc{Job} & \hc{How often} \\
+Long-term (job) & Chooses which processes are loaded into memory from the job pool; controls the degree of multiprogramming & Seconds to minutes (rare) \\
+\rowcolor{RowAlt}Short-term (CPU) & Chooses which ready process runs next on the CPU & Milliseconds (very often, so it must be fast) \\
+Medium-term & Swaps processes out of memory and back in, to reduce the degree of multiprogramming & Occasionally \\
 \end{tabularx}
 \end{center}
-A good mix of \textbf{I/O-bound} processes (short CPU bursts) and \textbf{CPU-bound} processes (long CPU bursts) keeps both the CPU and the I/O devices busy.
-Time-sharing systems often have no long-term scheduler: every new process goes straight to memory.
+\begin{notebox}[Definition: Degree of multiprogramming]
+The number of processes in memory at one time.
+\end{notebox}
+Mixing \textbf{I/O-bound} processes (short CPU bursts) and \textbf{CPU-bound} processes (long CPU bursts) keeps both the CPU and the I/O devices busy.
+Time-sharing systems often have no long-term scheduler: every new process goes straight into memory.
 
 % =====================================================================
 \section{Operations on Processes}
 % =====================================================================
 
 \subsection{Process Creation}
-A process can create other processes. The creator is the \textbf{parent}, the new processes are its \textbf{children},
-and together they form a \textbf{process tree}. Every process has a unique \textbf{process identifier (PID)}.
+A process can create other processes. The creator is the \textbf{parent}, the new ones are its \textbf{children}, and together they
+form a \textbf{process tree}. Every process has a unique \textbf{process identifier (PID)}.
 
 \begin{figure}[H]
 \centering
@@ -198,22 +210,22 @@ and together they form a \textbf{process tree}. Every process has a unique \text
 \caption{A process tree on a Linux system (illustrative). The root is the first process, systemd or init.}
 \end{figure}
 
-When a parent creates a child, three choices arise:
+When a parent creates a child, three things have to be decided:
 \begin{center}
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y}
 \hdr \hc{Question} & \hc{Options} \\
 Resource sharing & Parent and child share all, some, or none of the parent's resources \\
-\rowcolor{RowAlt}Execution & The parent continues concurrently with the child, or waits until the child terminates \\
-Address space & The child is a duplicate of the parent (UNIX \code{fork}), or a new program is loaded into it (UNIX \code{exec}, Windows \code{CreateProcess}) \\
+\rowcolor{RowAlt}Execution & The parent runs at the same time as the child, or waits until the child ends \\
+Address space & The child is a copy of the parent (UNIX \code{fork}), or a new program is loaded into it (UNIX \code{exec}, Windows \code{CreateProcess}) \\
 \end{tabularx}
 \end{center}
 
 \subsubsection{Creating processes in UNIX/Linux}
 \begin{itemize}
-\item \code{fork()} creates a child that is a copy of the parent (the same program, a copy of the data, open files shared).
+\item \code{fork()} creates a child that is a copy of the parent (same program, a copy of the data, open files shared).
   It returns \textbf{0 in the child} and the \textbf{child's PID in the parent} (or $-1$ on failure).
 \item \code{exec...()} replaces the calling process's memory image with a new program.
-\item \code{wait()} makes the parent wait until a child terminates and collects its exit status.
+\item \code{wait()} makes the parent wait until a child ends, and collects its exit status.
 \end{itemize}
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=C,caption={Parent creates a child, which runs another program},captionpos=b]
 #include <stdio.h>
@@ -237,12 +249,12 @@ int main(void) {
 \end{lstlisting}\end{minipage}\par
 
 \begin{notebox}[Copy-on-write]
-Copying the whole address space on every \code{fork()} would be slow. Modern systems let parent and child share the
-pages read-only and copy a page only when one of them writes to it (Module~4).
+Copying the whole address space on every \code{fork()} would be slow. So parent and child share the pages (read-only),
+and a page is copied only when one of them writes to it (Module~4).
 \end{notebox}
 
 \subsubsection{How many processes does a program create?}
-Each \code{fork()} doubles the number of processes that execute the code after it.
+Each \code{fork()} doubles the number of processes that run the code after it.
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=C,caption={Three consecutive forks},captionpos=b]
 #include <stdio.h>
 #include <unistd.h>
@@ -255,20 +267,20 @@ int main(void) {
     return 0;
 }
 \end{lstlisting}\end{minipage}\par
-After the first \code{fork()} there are 2 processes, after the second 4, after the third 8. The program therefore prints
-\code{hello} \textbf{8} times and creates $8-1=7$ new processes. In general $n$ consecutive forks give $2^n$ processes.
+After the first \code{fork()} there are 2 processes, after the second 4, after the third 8. So the program prints
+\code{hello} \textbf{8} times and creates $8-1=7$ new processes. In general, $n$ consecutive forks give $2^n$ processes.
 
 \subsection{Process Termination}
-A process terminates when it executes its last statement and calls \code{exit()}, which returns a status value to
-the parent (collected by \code{wait()}), and the OS reclaims its memory, open files and I/O buffers. A parent may also
-terminate a child with \code{kill()}, for example when the child has exceeded its resources, the task is no longer
-needed, or the parent itself is exiting (some systems then terminate all descendants: \textbf{cascading termination}).
+A process ends when it runs its last statement and calls \code{exit()}. The exit status goes to the parent (collected by \code{wait()}),
+and the OS takes back its memory, open files and I/O buffers. A parent can also kill a child with \code{kill()}, for example if the child
+uses too many resources, its task is no longer needed, or the parent itself is exiting
+(some systems then end all descendants too: \textbf{cascading termination}).
 
 \begin{center}
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y}
 \hdr \hc{Special case} & \hc{Description} \\
-Zombie & A process that has terminated but whose parent has not yet called \code{wait()}. Its PCB entry stays so the exit status can be read; \code{ps} shows it as \code{Z} or \code{<defunct>}. \\
-\rowcolor{RowAlt}Orphan & A process whose parent terminated without waiting. It is adopted by the init process (systemd, PID 1), which calls \code{wait()} so the entry is released. \\
+Zombie & A process that has ended, but its parent has not yet called \code{wait()}. Its PCB entry stays so the exit status can still be read. \code{ps} shows it as \code{Z} or \code{<defunct>}. \\
+\rowcolor{RowAlt}Orphan & A process whose parent ended without waiting. It is adopted by the init process (systemd, PID 1), which calls \code{wait()} so the entry is released. \\
 \end{tabularx}
 \end{center}
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=C,caption={A child that becomes a zombie for 30 seconds},captionpos=b]
@@ -288,20 +300,23 @@ int main(void) {
 While the parent sleeps, \code{ps -o pid,ppid,stat,cmd} shows the child with state \code{Z}.
 
 \subsection{Cooperating Processes}
-Processes may be \textbf{independent} (they neither affect nor are affected by others) or \textbf{cooperating}
-(they share data or exchange information). Cooperation provides information sharing, computation speed-up and
-modularity, but it requires inter-process communication (shared memory or message passing, Module~2) and
-\emph{synchronisation}, which is the subject of Section~\ref{sec:sync}.
+\begin{itemize}
+\item \textbf{Independent process}: does not affect and is not affected by other processes.
+\item \textbf{Cooperating process}: shares data or exchanges information with other processes.
+\end{itemize}
+Cooperation gives information sharing, faster computation and modularity. It needs inter-process communication
+(shared memory or message passing, Module~2) and \emph{synchronisation} (Section~\ref{sec:sync}).
 
 % =====================================================================
 \section{Multithreaded Processes and Models}\label{sec:threads}
 % =====================================================================
 
 \subsection{What Is a Thread?}
-A \textbf{thread} is the basic unit of CPU utilisation. It has its own \textbf{thread ID, program counter, register set
-and stack}, and it \textbf{shares} with the other threads of the same process the code, data and open files
-(Figure~\ref{fig:threads}). A traditional (heavyweight) process has a single thread of control; a
-\textbf{multithreaded} process has several.
+\begin{notebox}[Definition: Thread]
+A \textbf{thread} is the basic unit of CPU use. Each thread has its own \textbf{thread ID, program counter, register set and stack}.
+Threads of the same process \textbf{share} the code, data and open files.
+\end{notebox}
+A traditional (heavyweight) process has one thread. A \textbf{multithreaded} process has several (Figure~\ref{fig:threads}).
 
 \begin{figure}[H]
 \centering
@@ -333,10 +348,10 @@ and stack}, and it \textbf{shares} with the other threads of the same process th
 
 \subsection{Benefits of Multithreading}
 \begin{itemize}
-\item \textbf{Responsiveness}: one thread can keep serving the user while another is blocked or busy.
-\item \textbf{Resource sharing}: threads share memory and resources by default, with no IPC needed.
-\item \textbf{Economy}: creating a thread and switching between threads costs much less than for processes.
-\item \textbf{Scalability}: threads can run in parallel on different cores of a multicore processor.
+\item \textbf{Responsiveness}: one thread keeps serving the user while another is blocked or busy.
+\item \textbf{Resource sharing}: threads share memory and resources by default, so no IPC is needed.
+\item \textbf{Economy}: creating a thread and switching between threads is much cheaper than for processes.
+\item \textbf{Scalability}: threads can run in parallel on different cores.
 \end{itemize}
 
 \subsection{Process vs.\ Thread}
@@ -346,7 +361,7 @@ and stack}, and it \textbf{shares} with the other threads of the same process th
 Address space & Own, separate & Shared with the other threads of the process \\
 \rowcolor{RowAlt}Creation and switching cost & High & Low \\
 Communication & Needs IPC (pipes, messages, shared memory) & Direct, through shared variables \\
-\rowcolor{RowAlt}Protection & Isolated: one process cannot corrupt another & None between threads: a bad thread can damage the whole process \\
+\rowcolor{RowAlt}Protection & Isolated: one process cannot damage another & None between threads: one bad thread can harm the whole process \\
 Resources owned & Memory, files, and so on & Registers and stack only \\
 \end{tabularx}
 \end{center}
@@ -355,7 +370,7 @@ Resources owned & Memory, files, and so on & Registers and stack only \\
 \begin{center}
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
 \hdr \hc{Aspect} & \hc{User threads} & \hc{Kernel threads} \\
-Managed by & A thread library in user space & The operating system kernel \\
+Managed by & A thread library in user space & The OS kernel \\
 \rowcolor{RowAlt}Kernel awareness & The kernel sees only one process & The kernel knows and schedules each thread \\
 Creation and switching & Fast (no system call) & Slower (system call, mode switch) \\
 \rowcolor{RowAlt}Blocking system call & Blocks the whole process & Blocks only that thread \\
@@ -365,8 +380,7 @@ Multicore use & Cannot use several cores at once & Can run on different cores \\
 \end{center}
 
 \subsection{Multithreading Models}
-A relationship must exist between user threads and kernel threads. There are three common models
-(Figure~\ref{fig:models}).
+User threads must be mapped to kernel threads somehow. There are three common models (Figure~\ref{fig:models}).
 
 \begin{figure}[H]
 \centering
@@ -398,21 +412,21 @@ A relationship must exist between user threads and kernel threads. There are thr
 \begin{center}
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y Y Y}
 \hdr \hc{Model} & \hc{Mapping} & \hc{Advantages} & \hc{Disadvantages} \\
-Many-to-one & Many user threads $\to$ one kernel thread & Efficient thread management in user space & One blocking call blocks all threads; no parallelism on multicore \\
-\rowcolor{RowAlt}One-to-one & Each user thread $\to$ its own kernel thread & More concurrency; a blocking call blocks only one thread; runs in parallel on multicore & Creating a user thread creates a kernel thread, so the number of threads is limited. Used by Linux and Windows \\
-Many-to-many & Many user threads multiplexed onto an equal or smaller number of kernel threads & Any number of user threads; kernel threads run in parallel & Harder to implement; rare today \\
+Many-to-one & Many user threads $\to$ one kernel thread & Thread management is efficient (done in user space) & One blocking call blocks all threads; no parallelism on multicore \\
+\rowcolor{RowAlt}One-to-one & Each user thread $\to$ its own kernel thread & More concurrency; a blocking call blocks only one thread; runs in parallel on multicore & Every user thread needs a kernel thread, so the number of threads is limited. Used by Linux and Windows \\
+Many-to-many & Many user threads share a smaller or equal number of kernel threads & Any number of user threads; kernel threads run in parallel & Hard to implement; rare today \\
 \end{tabularx}
 \end{center}
 
 \begin{suppbox}
-A \textbf{two-level model} is a many-to-many model that also lets a user thread be bound to its own kernel thread.
-\textbf{Thread pools} (a fixed set of worker threads that wait for tasks) avoid the cost of creating a thread per request.
+A \textbf{two-level model} is many-to-many that also lets a user thread be bound to its own kernel thread.
+A \textbf{thread pool} is a fixed set of worker threads waiting for tasks; it avoids the cost of creating a new thread for every request.
 \end{suppbox}
 
 \subsection{Thread Libraries}
-A thread library provides an API for creating and managing threads. The main ones are \textbf{POSIX Pthreads}
+A thread library gives the programmer an API to create and manage threads. The main ones are \textbf{POSIX Pthreads}
 (user-level or kernel-level, UNIX/Linux), \textbf{Windows threads} (kernel-level) and \textbf{Java threads}
-(implemented on top of the host system's threads).
+(built on the host system's threads).
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=C,caption={Pthreads: a thread that sums 1 to $n$},captionpos=b]
 #include <stdio.h>
 #include <pthread.h>
@@ -436,17 +450,17 @@ int main(void) {
     return 0;
 }
 \end{lstlisting}\end{minipage}\par
-Compile with \code{gcc prog.c -o prog -pthread}; the program prints \code{sum of 1..100 = 5050}.
+Compile with \code{gcc prog.c -o prog -pthread}. The program prints \code{sum of 1..100 = 5050}.
 
 % =====================================================================
 \section{Multicore Systems}
 % =====================================================================
 
 \subsection{Concurrency and Parallelism}
-\begin{itemize}
-\item \textbf{Concurrency}: more than one task is making progress. On a single core this is done by interleaving the tasks.
-\item \textbf{Parallelism}: more than one task actually executes \emph{at the same instant}. This needs more than one core.
-\end{itemize}
+\begin{notebox}[Definitions]
+\textbf{Concurrency}: more than one task is making progress. On one core the tasks take turns (interleaving).\\[2pt]
+\textbf{Parallelism}: more than one task runs \emph{at the same instant}. This needs more than one core.
+\end{notebox}
 \begin{figure}[H]
 \centering
 \begin{ganttchart}[x unit=0.7cm,vgrid={*{8}{draw=black!10}},hgrid]{0}{7}
@@ -460,19 +474,24 @@ Compile with \code{gcc prog.c -o prog -pthread}; the program prints \code{sum of
 
 \subsection{Challenges of Programming for Multicore}
 \begin{itemize}
-\item \textbf{Identifying tasks}: finding independent areas that can run in parallel.
-\item \textbf{Balance}: the tasks should do roughly equal work, otherwise some cores idle.
-\item \textbf{Data splitting}: data must be divided to run on separate cores.
-\item \textbf{Data dependency}: if one task needs another's result the two must be synchronised.
-\item \textbf{Testing and debugging}: concurrent programs have many possible execution orders and are harder to debug.
+\item \textbf{Identifying tasks}: find parts of the program that can run independently in parallel.
+\item \textbf{Balance}: tasks should do about equal work, otherwise some cores sit idle.
+\item \textbf{Data splitting}: the data must be divided so tasks can run on separate cores.
+\item \textbf{Data dependency}: if one task needs another's result, the two must be synchronised.
+\item \textbf{Testing and debugging}: a concurrent program can run in many different orders, so bugs are harder to find.
 \end{itemize}
-Two kinds of parallelism: \textbf{data parallelism} (the same operation on different parts of the data, for example summing the two halves of an array) and \textbf{task parallelism} (different threads doing different operations).
+Two kinds of parallelism:
+\begin{itemize}
+\item \textbf{Data parallelism}: the same operation on different parts of the data (for example summing the two halves of an array).
+\item \textbf{Task parallelism}: different threads do different operations.
+\end{itemize}
 
 \subsection{Amdahl's Law}
-If a fraction $S$ of a program must run serially and the remaining $1-S$ can be parallelised over $N$ cores, the best
-possible \textbf{speed-up} is
+\begin{notebox}[Definition: Amdahl's law]
+If a fraction $S$ of a program must run serially and the rest ($1-S$) can run in parallel on $N$ cores, the maximum \textbf{speed-up} is
 \[ \text{speed-up} \le \frac{1}{S + \dfrac{1-S}{N}}. \]
-As $N\to\infty$ the speed-up approaches $1/S$: the serial part limits what extra cores can achieve.
+\end{notebox}
+As $N\to\infty$ the speed-up approaches $1/S$. The serial part sets a limit that extra cores cannot beat.
 
 \begin{center}
 \begin{tabular}{lccccc}
@@ -514,18 +533,18 @@ As $N\to\infty$ the speed-up approaches $1/S$: the serial part limits what extra
 \end{figure}
 
 \begin{notebox}[Worked example]
-75\% of a program is parallelisable ($S=0.25$). On 2 cores: $1/(0.25+0.75/2)=1/0.625=1.6$. On 4 cores:
+75\% of a program can run in parallel ($S=0.25$). On 2 cores: $1/(0.25+0.75/2)=1/0.625=1.6$. On 4 cores:
 $1/(0.25+0.1875)=2.29$. The limit is $1/0.25=4$, however many cores are added. See Question~\ref{q:amdahl}.
 \end{notebox}
 
 \subsection{Operating-System Support}
 \begin{itemize}
-\item The OS schedules threads onto cores and tries to keep a thread on the same core to reuse its cache (\textbf{processor affinity}).
-\item It balances load across cores (\textbf{load balancing}).
+\item The OS schedules threads onto cores. It tries to keep a thread on the same core so the cache is reused (\textbf{processor affinity}).
+\item It spreads the work evenly over the cores (\textbf{load balancing}).
 \item Programs use the one-to-one thread model to run on several cores at once (Section~\ref{sec:threads}).
 \end{itemize}
 \begin{suppbox}
-Some processors run two \textbf{hardware threads} per core (simultaneous multithreading, e.g.\ Intel Hyper-Threading), so the OS sees twice as many logical CPUs as cores; the two threads share the core's execution units, so the gain is less than that of a real second core.
+Some processors run two \textbf{hardware threads} per core (simultaneous multithreading, e.g.\ Intel Hyper-Threading), so the OS sees twice as many logical CPUs as cores. The two threads share the core's execution units, so the gain is smaller than a real second core.
 \end{suppbox}
 
 % =====================================================================
@@ -534,28 +553,29 @@ Some processors run two \textbf{hardware threads} per core (simultaneous multith
 
 \subsection{Basic Concepts}
 \subsubsection{CPU--I/O burst cycle}
-Process execution consists of a cycle of CPU execution and I/O wait: a \textbf{CPU burst} followed by an
-\textbf{I/O burst}, then another CPU burst, and so on. An I/O-bound program has many short CPU bursts; a CPU-bound
-program has a few long ones. The distribution of burst lengths matters when choosing a scheduling algorithm.
+A process alternates between using the CPU and waiting for I/O: a \textbf{CPU burst}, then an \textbf{I/O burst}, then another CPU burst, and so on.
+An I/O-bound program has many short CPU bursts. A CPU-bound program has a few long ones. The burst lengths matter when choosing a scheduling algorithm.
 
 \subsubsection{CPU scheduler and preemption}
-Whenever the CPU becomes idle, the \textbf{short-term (CPU) scheduler} selects a process from the ready queue.
-Scheduling decisions may be needed when a process:
+Whenever the CPU becomes idle, the \textbf{short-term (CPU) scheduler} picks a process from the ready queue.
+A scheduling decision may be needed when a process:
 \begin{enumerate}
-\item switches from running to waiting (for example an I/O request);
-\item switches from running to ready (for example a timer interrupt);
-\item switches from waiting to ready (for example I/O completes);
+\item goes from running to waiting (for example an I/O request);
+\item goes from running to ready (for example a timer interrupt);
+\item goes from waiting to ready (for example I/O completes);
 \item terminates.
 \end{enumerate}
-If scheduling takes place \emph{only} in cases 1 and 4 the scheme is \textbf{non-preemptive}: a process keeps the CPU
-until it releases it by waiting or terminating. If scheduling can also take place in cases 2 and 3 the scheme is
-\textbf{preemptive}: the OS can take the CPU away from a running process. Preemption needs care when processes share
-data (Section~\ref{sec:sync}).
+\begin{notebox}[Definitions: Non-preemptive and preemptive]
+\textbf{Non-preemptive}: scheduling happens \emph{only} in cases 1 and 4. A process keeps the CPU until it waits or ends.\\[2pt]
+\textbf{Preemptive}: scheduling can also happen in cases 2 and 3. The OS can take the CPU away from a running process.
+\end{notebox}
+Preemption needs care when processes share data (Section~\ref{sec:sync}).
 
 \subsubsection{Dispatcher}
-The \textbf{dispatcher} gives control of the CPU to the process chosen by the scheduler: it switches context, switches to user
-mode and jumps to the right place in the user program. The time it takes to stop one process and start another is the
-\textbf{dispatch latency}.
+\begin{notebox}[Definition: Dispatcher]
+The \textbf{dispatcher} is the part of the OS that gives the CPU to the process chosen by the scheduler. It switches context, switches to user mode,
+and jumps to the right place in the user program. The time it takes to stop one process and start another is the \textbf{dispatch latency}.
+\end{notebox}
 
 \subsection{Scheduling Criteria}
 \begin{center}
@@ -575,11 +595,11 @@ Response time & Time from arrival until the \emph{first} response (first time on
 \item waiting time $=$ turnaround time $-$ burst time
 \item response time $=$ time of first CPU allocation $-$ arrival time
 \end{itemize}
-In the Gantt charts that follow, each cell is 1 time unit; cell $k$ covers $[k,k+1)$.
+In the Gantt charts below, each cell is 1 time unit; cell $k$ covers $[k,k+1)$.
 \end{examtip}
 
 \subsection{First-Come, First-Served (FCFS)}
-\textbf{Rule}: the process that requests the CPU first gets it first (a FIFO ready queue). \textbf{Non-preemptive}.
+\textbf{Rule}: the process that asks for the CPU first gets it first (a FIFO ready queue). \textbf{Non-preemptive}.
 
 \textbf{Example.} Three processes arrive at time 0 with bursts $P_1=24$, $P_2=3$, $P_3=3$.
 
@@ -619,19 +639,18 @@ P3 & 0 & 3 & 6 & 6 & 3 & 3 \\
 \caption{FCFS, order $P_2,P_3,P_1$: average waiting time $(0+3+6)/3=3$.}
 \end{figure}
 
-The average waiting time changes from 17 to 3 depending on the order. When short processes queue behind one long
-process, they all wait: the \textbf{convoy effect}.
+The average waiting time changes from 17 to 3 just by changing the order. When short processes get stuck behind one long process, it is called the \textbf{convoy effect}.
 \begin{center}
 \begin{tabularx}{\textwidth}{Y Y}
 \hdr \hc{Advantages} & \hc{Disadvantages} \\
-Simple to implement and understand; fair in arrival order; no starvation & Average waiting time can be long; convoy effect; poor for interactive systems \\
+Simple; fair in arrival order; no starvation & Average waiting time can be long; convoy effect; poor for interactive systems \\
 \end{tabularx}
 \end{center}
 
 \subsection{Shortest-Job-First (SJF)}
-\textbf{Rule}: give the CPU to the process with the \emph{smallest next CPU burst}; ties are broken by FCFS.
+\textbf{Rule}: give the CPU to the process with the \emph{smallest next CPU burst}. Ties are broken by FCFS.
 The basic version is \textbf{non-preemptive}. SJF is \textbf{provably optimal}: it gives the minimum average waiting time
-for a given set of processes that are all available at the same time.
+when all processes are available at the same time.
 
 \textbf{Example.} $P_1=6$, $P_2=8$, $P_3=7$, $P_4=3$, all arriving at time 0.
 \begin{figure}[H]\centering
@@ -645,26 +664,26 @@ for a given set of processes that are all available at the same time.
 P1 & 0 & 6 & 9 & 9 & 3 & 3 \\
 \rowcolor{RowAlt}P2 & 0 & 8 & 24 & 24 & 16 & 16 \\
 P3 & 0 & 7 & 16 & 16 & 9 & 9 \\
-\rowcolor{RowAlt}P4 & 0 & 3 & 3 & 3 & 0 & 0 \\
+P4 & 0 & 3 & 3 & 3 & 0 & 0 \\
 \midrule
 \textbf{Average} &  &  &  & \textbf{13} & \textbf{7} & \textbf{7} \\
 \end{tabular}
 \caption{SJF: average waiting time $(3+16+9+0)/4=7$ (FCFS in the order $P_1..P_4$ would give $10.25$).}
 \end{figure}
 
-\textbf{Problem}: the length of the next CPU burst is not known in advance, so SJF cannot be implemented exactly at the
-short-term level. It is used for long-term (batch) scheduling, where the user supplies a time limit, and the next burst
-can be \emph{predicted}. Longer jobs can \textbf{starve} if shorter jobs keep arriving.
+\textbf{Problem}: the length of the next CPU burst is not known in advance, so SJF cannot be done exactly at the
+short-term level. It is used for long-term (batch) scheduling, where the user gives a time limit, and the next burst
+can be \emph{predicted}. Long jobs can \textbf{starve} if short jobs keep arriving.
 
 \begin{suppbox}[Supplementary: predicting the next burst]
 The next burst is predicted as an \emph{exponential average} of the measured bursts:
 \[ \tau_{n+1} = \alpha\, t_n + (1-\alpha)\,\tau_n, \qquad 0\le\alpha\le 1, \]
-where $t_n$ is the length of the $n$-th measured burst and $\tau_n$ the previous prediction. With $\alpha=0.5$,
+where $t_n$ is the length of the $n$-th measured burst and $\tau_n$ is the previous prediction. With $\alpha=0.5$,
 $\tau_0=10$ and measured bursts $6,4,6,4$ the predictions are $8,\,6,\,6,\,5$.
 \end{suppbox}
 
 \subsection{Shortest-Remaining-Time-First (SRTF)}
-\textbf{Rule}: the \textbf{preemptive} version of SJF. If a new process arrives with a CPU burst shorter than the
+\textbf{Rule}: the \textbf{preemptive} version of SJF. If a new process arrives with a burst shorter than the
 \emph{remaining} time of the running process, the running process is preempted.
 
 \textbf{Example.} $P_1$ (arrival 0, burst 8), $P_2$ (1, 4), $P_3$ (2, 9), $P_4$ (3, 5).
@@ -685,13 +704,13 @@ P3 & 2 & 9 & 26 & 24 & 15 & 15 \\
 \end{tabular}
 \caption{SRTF: average waiting time $(9+0+15+2)/4=6.5$.}
 \end{figure}
-Reasoning: $P_1$ runs from 0 to 1. At 1, $P_2$ (4) is shorter than $P_1$'s remaining 7, so $P_2$ runs 1 to 5.
-At 5, among $P_1$ (7), $P_3$ (9) and $P_4$ (5), $P_4$ runs 5 to 10, then $P_1$ 10 to 17, then $P_3$ 17 to 26.
-With \emph{non-preemptive} SJF the same processes give an average waiting time of $7.75$, so preemption helps here.
+Step by step: $P_1$ runs from 0 to 1. At 1, $P_2$ (4) is shorter than $P_1$'s remaining 7, so $P_2$ runs 1 to 5.
+At 5, the choices are $P_1$ (7), $P_3$ (9) and $P_4$ (5). $P_4$ runs 5 to 10, then $P_1$ 10 to 17, then $P_3$ 17 to 26.
+Non-preemptive SJF on the same processes gives an average waiting time of $7.75$, so preemption helps here.
 
 \subsection{Priority Scheduling}
-\textbf{Rule}: each process has a priority; the CPU goes to the highest-priority ready process (here a \emph{smaller number means a
-higher priority}); equal priorities use FCFS. It can be preemptive or non-preemptive. SJF is a priority scheme in which
+\textbf{Rule}: every process has a priority, and the CPU goes to the highest-priority ready process (here a \emph{smaller number means a
+higher priority}). Equal priorities use FCFS. It can be preemptive or non-preemptive. SJF is a priority scheme where
 the priority is the inverse of the predicted burst.
 
 \textbf{Example (non-preemptive).} All arrive at time 0.
@@ -714,12 +733,14 @@ P5 & 0 & 5 & 2 & 6 & 6 & 1 & 1 \\
 \caption{Priority scheduling: order $P_2,P_5,P_1,P_3,P_4$; average waiting time $(0+1+6+16+18)/5=8.2$.}
 \end{figure}
 
-\textbf{Problem: starvation (indefinite blocking).} A low-priority process may wait forever if higher-priority processes keep
-arriving. \textbf{Solution: aging}: gradually increase the priority of processes that have waited a long time.
+\begin{notebox}[Definitions: Starvation and aging]
+\textbf{Starvation} (indefinite blocking): a low-priority process waits forever because higher-priority processes keep arriving.\\[2pt]
+\textbf{Aging}: the fix. Slowly raise the priority of processes that have waited a long time.
+\end{notebox}
 
 \subsection{Round Robin (RR)}
-\textbf{Rule}: designed for time-sharing. Each process receives the CPU for at most one \textbf{time quantum} $q$; if it has not
-finished, it is preempted and put at the \emph{tail} of the ready queue. \textbf{Preemptive}.
+\textbf{Rule}: made for time-sharing. Each process gets the CPU for at most one \textbf{time quantum} $q$. If it is not finished, it is preempted and
+put at the \emph{end} of the ready queue. \textbf{Preemptive}.
 
 \textbf{Example.} $P_1=24$, $P_2=3$, $P_3=3$, all at time 0, quantum $q=4$.
 \begin{figure}[H]\centering
@@ -741,17 +762,19 @@ P3 & 0 & 3 & 10 & 10 & 7 & 7 \\
 
 \begin{itemize}
 \item With $n$ processes in the ready queue and quantum $q$, no process waits more than $(n-1)\,q$ for its next turn.
-\item If $q$ is very large, RR behaves like FCFS. If $q$ is very small, context-switch overhead dominates
-  ($\text{overhead}=s/(q+s)$, Module~1). The quantum should be large compared with the context-switch time; a common
+\item If $q$ is very large, RR behaves like FCFS. If $q$ is very small, context-switch overhead takes over
+  ($\text{overhead}=s/(q+s)$, Module~1). The quantum should be large compared with the context-switch time. A common
   rule of thumb is that about 80\% of CPU bursts should be shorter than $q$.
-\item RR has a higher average turnaround time than SJF but better response time.
+\item RR has a higher average turnaround time than SJF but a better response time.
 \end{itemize}
 
 \subsection{Multilevel Queue Scheduling}
-The ready queue is divided into separate queues (for example \emph{system}, \emph{interactive}, \emph{batch}). A process is
-permanently assigned to one queue, each queue has its own algorithm (for instance RR for interactive, FCFS for batch), and there is
-scheduling \emph{between} the queues, usually fixed priority (the batch queue runs only when higher queues are empty),
-or time slicing among queues.
+The ready queue is split into separate queues (for example \emph{system}, \emph{interactive}, \emph{batch}).
+\begin{itemize}
+\item A process is permanently assigned to one queue.
+\item Each queue has its own algorithm (for example RR for interactive, FCFS for batch).
+\item There is also scheduling \emph{between} the queues: usually fixed priority (batch runs only when the higher queues are empty), or time slicing among the queues.
+\end{itemize}
 
 \begin{figure}[H]
 \centering
@@ -766,8 +789,8 @@ or time slicing among queues.
 \end{figure}
 
 \subsection{Multilevel Feedback Queue Scheduling}
-Like the multilevel queue, but a process can \textbf{move between queues}. A process that uses too much CPU time is moved to
-a lower-priority queue, which leaves I/O-bound and interactive processes in the high-priority queues; a process that
+Like the multilevel queue, but a process can \textbf{move between queues}. A process that uses too much CPU time is moved down to
+a lower-priority queue. This leaves I/O-bound and interactive processes in the high-priority queues. A process that
 waits too long in a low queue can be moved up (aging).
 
 \begin{figure}[H]
@@ -783,8 +806,8 @@ waits too long in a low queue can be moved up (aging).
 \end{tikzpicture}
 \caption{An example feedback scheme: a new process enters queue 0; short bursts finish there, longer ones sink.}
 \end{figure}
-A multilevel feedback queue scheduler is defined by: the number of queues, the algorithm for each queue, the rule to
-move a process up, the rule to move it down, and the rule to choose the queue a new process enters. It is the most general
+A multilevel feedback queue scheduler is defined by five things: the number of queues, the algorithm for each queue, the rule to
+move a process up, the rule to move it down, and the rule that picks the queue a new process enters. It is the most general
 and the most complex scheduler.
 
 \subsection{Comparison of Scheduling Algorithms}
@@ -807,11 +830,13 @@ Multilevel feedback & Yes & Can be controlled & Most flexible; hardest to tune \
 % =====================================================================
 
 \subsection{Background: Race Conditions}
-Cooperating processes or threads that share data can leave it inconsistent if they access it at the same time.
-A \textbf{race condition} occurs when the outcome depends on the \emph{order} in which the accesses happen.
+Cooperating processes or threads that share data can leave it wrong if they access it at the same time.
+\begin{notebox}[Definition: Race condition]
+A \textbf{race condition} is when the result depends on the \emph{order} in which processes access shared data.
+\end{notebox}
 
 \textbf{Example.} A shared variable \code{counter} (initially 5) is incremented by a producer and decremented by a consumer.
-In machine code, \code{counter++} is three steps: load into a register, add, store back; \code{counter--} is similar.
+In machine code, \code{counter++} takes three steps: load into a register, add, store back. \code{counter--} is similar.
 \begin{center}
 \begin{tabular}{clll}
 \hdr \hc{Step} & \hc{Process} & \hc{Operation} & \hc{Result} \\
@@ -823,9 +848,9 @@ In machine code, \code{counter++} is three steps: load into a register, add, sto
 \rowcolor{RowAlt}6 & Consumer & \code{counter = register2} & counter $=4$ \\
 \end{tabular}
 \end{center}
-One increment and one decrement should leave \code{counter} at 5, but this interleaving leaves it at \textbf{4}
+One increment and one decrement should leave \code{counter} at 5, but this order leaves it at \textbf{4}
 (swapping steps 5 and 6 would leave 6). One update is lost. To prevent this, only one process at a time may
-manipulate the shared variable: the access must be \textbf{synchronised}.
+change the shared variable: the access must be \textbf{synchronised}.
 
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=C,caption={Two threads increment a shared counter without synchronisation},captionpos=b]
 #include <stdio.h>
@@ -849,13 +874,16 @@ int main(void) {
     return 0;
 }
 \end{lstlisting}\end{minipage}\par
-Two threads each add 1\,000\,000, so the answer should be 2\,000\,000. On a real machine the printed value is often smaller
-(for example 1\,000\,000 on some runs) and can differ from run to run, although some runs happen to be correct: a race condition is
+Each thread adds 1\,000\,000, so the answer should be 2\,000\,000. On a real machine the printed value is often smaller
+(for example 1\,000\,000 on some runs) and changes from run to run, although some runs happen to be correct. A race condition is
 unpredictable. Compile with \code{-pthread}.
 
 \subsection{The Critical-Section Problem}
-Each process has a segment of code, its \textbf{critical section}, in which it accesses shared data. The problem is to design a
-protocol so that no two processes execute their critical sections at the same time. The general structure is:
+\begin{notebox}[Definition: Critical section]
+A \textbf{critical section} is the part of a process's code where it uses shared data. The \textbf{critical-section problem} is to design a rule (protocol)
+so that no two processes are in their critical sections at the same time.
+\end{notebox}
+General structure of a process:
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=Pseudo,caption={Structure of a process with a critical section},captionpos=b]
 do {
     entry section        // request permission to enter
@@ -870,14 +898,14 @@ A correct solution must satisfy three requirements:
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y}
 \hdr \hc{Requirement} & \hc{Meaning} \\
 Mutual exclusion & If one process is in its critical section, no other process can be in its critical section \\
-\rowcolor{RowAlt}Progress & If no process is in its critical section and some want to enter, only those not in their remainder sections decide who enters next, and the decision cannot be postponed indefinitely \\
-Bounded waiting & There is a limit on how many times other processes can enter their critical sections after a process has asked to enter and before that request is granted (no starvation) \\
+\rowcolor{RowAlt}Progress & If no process is in its critical section and some want to enter, only the processes that are not in their remainder sections decide who enters next, and this decision cannot be delayed forever \\
+Bounded waiting & Once a process has asked to enter, there is a limit on how many times others can enter before it gets in (no starvation) \\
 \end{tabularx}
 \end{center}
 
 \subsection{Peterson's Solution}
-A classic software solution for \emph{two} processes $P_i$ and $P_j$ ($j=1-i$) that alternate between critical and remainder sections.
-They share \code{int turn;} and \code{boolean flag[2];}. \code{flag[i]} true means $P_i$ wants to enter; \code{turn} says whose turn it is.
+A classic software solution for \emph{two} processes $P_i$ and $P_j$ ($j=1-i$) that take turns between critical and remainder sections.
+They share \code{int turn;} and \code{boolean flag[2];}. \code{flag[i]} true means $P_i$ wants to enter. \code{turn} says whose turn it is.
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=Pseudo,caption={Peterson's algorithm for process $P_i$},captionpos=b]
 do {
     flag[i] = true;                    // I want to enter
@@ -889,19 +917,21 @@ do {
 } while (true);
 \end{lstlisting}\end{minipage}\par
 \textbf{Why it works.}
-\emph{Mutual exclusion}: $P_i$ enters only if \code{flag[j]} is false or \code{turn == i}. If both were in their critical sections,
-both flags would be true, and \code{turn} would have to equal $i$ and $j$ at once, which is impossible because \code{turn} holds one value.
-\emph{Progress and bounded waiting}: if $P_j$ is not interested, \code{flag[j]} is false and $P_i$ enters at once; if both
-are interested, \code{turn} lets exactly one go first, and after leaving it, that process sets its flag false, so the other enters
-after at most one turn of the first.
+\begin{itemize}
+\item \emph{Mutual exclusion}: $P_i$ enters only if \code{flag[j]} is false or \code{turn == i}. If both were inside, both flags would be true,
+  and \code{turn} would have to be $i$ and $j$ at once. That is impossible, because \code{turn} holds one value.
+\item \emph{Progress and bounded waiting}: if $P_j$ is not interested, \code{flag[j]} is false and $P_i$ enters at once. If both
+  are interested, \code{turn} lets exactly one go first. When that one leaves, it sets its flag false, so the other enters
+  after at most one turn of the first.
+\end{itemize}
 
 \begin{suppbox}
-Peterson's algorithm assumes instructions are executed in program order. Modern processors and compilers may reorder loads and stores, so it
-can fail without \emph{memory barriers}. Real systems use hardware atomic instructions or the locking primitives of the OS.
+Peterson's algorithm assumes instructions run in program order. Modern processors and compilers may reorder loads and stores, so it
+can fail without \emph{memory barriers}. Real systems use hardware atomic instructions or the locks provided by the OS.
 \end{suppbox}
 
 \subsection{Hardware Support and Locks}
-Atomic hardware instructions simplify synchronisation. \code{test\_and\_set} reads a variable and sets it to true as \emph{one indivisible} step:
+Atomic hardware instructions make synchronisation easier. \code{test\_and\_set} reads a variable and sets it to true as \emph{one indivisible} step:
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=Pseudo,caption={A spinlock built on test\_and\_set},captionpos=b]
 boolean test_and_set(boolean *target) {   // executed atomically
     boolean old = *target;
@@ -917,9 +947,11 @@ do {
         // remainder section
 } while (true);
 \end{lstlisting}\end{minipage}\par
-A \textbf{mutex lock} offers two operations, \code{acquire()} (wait until the lock is free, then take it) and \code{release()}. A lock
-that makes a process loop while waiting is a \textbf{spinlock}: it wastes CPU cycles while waiting, but needs no context switch,
-so it is useful on multicore systems when the lock is held only briefly.
+\begin{notebox}[Definitions: Mutex lock and spinlock]
+A \textbf{mutex lock} has two operations: \code{acquire()} (wait until the lock is free, then take it) and \code{release()}.\\[2pt]
+A \textbf{spinlock} is a lock where the waiting process loops (spins) until the lock is free. It wastes CPU cycles while waiting, but needs no context switch,
+so it is useful on multicore systems when the lock is held only for a short time.
+\end{notebox}
 
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=C,caption={The same counter protected by a Pthreads mutex},captionpos=b]
 pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -936,13 +968,15 @@ void *work(void *arg) {
 With the mutex the program always prints \code{counter = 2000000}.
 
 \subsection{Semaphores}
-A \textbf{semaphore} $S$ is an integer variable that, apart from initialisation, can be changed only by two atomic operations:
+\begin{notebox}[Definition: Semaphore]
+A \textbf{semaphore} $S$ is an integer variable that, after initialisation, can be changed only by two atomic operations, \code{wait} and \code{signal}.
+\end{notebox}
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=Pseudo,caption={The semaphore operations},captionpos=b]
 wait(S):   while (S <= 0) ;   // busy wait (see the blocking version below)
            S = S - 1;
 signal(S): S = S + 1;
 \end{lstlisting}\end{minipage}\par
-(\code{wait} is also called $P$ or \code{down}; \code{signal} is $V$ or \code{up}.)
+(\code{wait} is also called $P$ or \code{down}. \code{signal} is also called $V$ or \code{up}.)
 \begin{center}
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
 \hdr \hc{Kind} & \hc{Value range} & \hc{Typical use} \\
@@ -951,26 +985,26 @@ Binary semaphore (mutex) & 0 or 1 & Mutual exclusion on a critical section \\
 \end{tabularx}
 \end{center}
 
-\textbf{Mutual exclusion:} initialise \code{mutex = 1}; each process runs \code{wait(mutex); critical section; signal(mutex);}.
+\textbf{Mutual exclusion:} set \code{mutex = 1}. Each process runs \code{wait(mutex); critical section; signal(mutex);}.
 
-\textbf{Ordering:} to force statement $S_1$ in $P_1$ to run before $S_2$ in $P_2$, use \code{sync = 0}: $P_1$ executes $S_1$ then \code{signal(sync)};
-$P_2$ executes \code{wait(sync)} then $S_2$.
+\textbf{Ordering:} to force statement $S_1$ in $P_1$ to run before $S_2$ in $P_2$, use \code{sync = 0}. $P_1$ runs $S_1$ then \code{signal(sync)}.
+$P_2$ runs \code{wait(sync)} then $S_2$.
 
 \begin{suppbox}[Supplementary: semaphores without busy waiting]
-To avoid spinning, a blocking implementation gives each semaphore a value and a list of waiting processes.
-\code{wait} decrements the value and, if it becomes negative, \emph{blocks} the caller (state Waiting, placed in the list);
-\code{signal} increments the value and, if it is not positive, \emph{wakes} one waiting process. A negative value then counts how many
+To avoid spinning, a blocking semaphore has a value and a list of waiting processes.
+\code{wait} decrements the value, and if it becomes negative the caller \emph{blocks} (state Waiting, put in the list).
+\code{signal} increments the value, and if it is not positive it \emph{wakes} one waiting process. A negative value tells how many
 processes are waiting.
 \end{suppbox}
 
-\textbf{Worked trace.} A counting semaphore starts at $S=3$, then \code{wait} is executed four times and \code{signal} once.
+\textbf{Worked trace.} A counting semaphore starts at $S=3$. Then \code{wait} runs four times and \code{signal} once.
 The first three waits give $S=2,1,0$. The fourth wait makes $S=-1$ and blocks the caller. The \code{signal} makes $S=0$ and wakes it.
 Final value 0, no process blocked.
 
 \subsection{Classical Problems of Synchronisation}
 
 \subsubsection{Bounded buffer (producer--consumer)}
-A producer puts items into a buffer of $n$ slots and a consumer removes them. The producer must wait when the buffer is full, the consumer when it is empty.
+A producer puts items into a buffer of $n$ slots and a consumer takes them out. The producer must wait when the buffer is full. The consumer must wait when it is empty.
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=Pseudo,caption={Bounded buffer with semaphores},captionpos=b]
 semaphore mutex = 1;   // exclusive access to the buffer
 semaphore empty = n;   // number of empty slots
@@ -987,12 +1021,12 @@ do {                             do {
 } while (true);                  } while (true);
 \end{lstlisting}\end{minipage}\par
 \begin{warnbox}[Order matters]
-If the producer executed \code{wait(mutex)} \emph{before} \code{wait(empty)}, it could hold the mutex while waiting for an empty slot that only the consumer can
-create, but the consumer needs the mutex: \textbf{deadlock}.
+If the producer ran \code{wait(mutex)} \emph{before} \code{wait(empty)}, it could hold the mutex while waiting for an empty slot that only the consumer can
+create. But the consumer needs the mutex too: \textbf{deadlock}.
 \end{warnbox}
 
 \subsubsection{Readers--writers}
-Many readers may read a shared data set together, but a writer needs exclusive access. In the \emph{first} readers--writers problem no reader waits just because a writer is waiting.
+Many readers may read shared data together, but a writer needs exclusive access. In the \emph{first} readers--writers problem no reader waits just because a writer is waiting.
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=Pseudo,caption={First readers--writers problem: shared data and the writer},captionpos=b]
 semaphore rw_mutex = 1;   // exclusive access for writers
 semaphore mutex = 1;      // protects read_count
@@ -1021,11 +1055,11 @@ do {
     signal(mutex);
 } while (true);
 \end{lstlisting}\end{minipage}\par
-Writers may \textbf{starve} if readers keep arriving; the second variant gives writers priority and may starve readers instead.
+Writers may \textbf{starve} if readers keep arriving. The second variant gives writers priority and may starve readers instead.
 
 \subsubsection{Dining philosophers}
-Five philosophers sit around a table with one chopstick between each pair (Figure~\ref{fig:phil}). A philosopher alternates between thinking and eating;
-to eat, she needs the chopsticks on both sides. A philosopher who is thinking does not interact with the others.
+Five philosophers sit at a table with one chopstick between each pair (Figure~\ref{fig:phil}). A philosopher alternates between thinking and eating.
+To eat, she needs the chopsticks on both sides. A thinking philosopher does not interact with the others.
 
 \begin{figure}[H]
 \centering
@@ -1055,18 +1089,18 @@ do {
         // think
 } while (true);
 \end{lstlisting}\end{minipage}\par
-This guarantees that no two neighbours eat together, but if \emph{all five} philosophers pick up their left chopstick at the same time, each waits for the right one forever:
-\textbf{deadlock}. Remedies:
+This makes sure two neighbours never eat together. But if \emph{all five} philosophers pick up their left chopstick at the same time, each waits for the right one forever:
+\textbf{deadlock}. Fixes:
 \begin{itemize}
-\item allow at most \textbf{four} philosophers to sit at the table at once (a counting semaphore initialised to 4);
-\item let a philosopher pick up chopsticks only if \textbf{both} are available (test and take them inside a critical section);
+\item allow at most \textbf{four} philosophers at the table at once (a counting semaphore set to 4);
+\item pick up chopsticks only if \textbf{both} are available (check and take them inside a critical section);
 \item use an \textbf{asymmetric} rule: odd-numbered philosophers pick up the left chopstick first, even-numbered the right one first.
 \end{itemize}
-Deadlock-free is not the same as starvation-free: a solution must also ensure that no philosopher starves.
+Deadlock-free is not the same as starvation-free: a good solution must also make sure no philosopher starves.
 
 \begin{suppbox}[Supplementary: monitors]
-Semaphore mistakes (swapped or forgotten \code{wait}/\code{signal}) are easy to make and hard to find. A \textbf{monitor} is a language construct,
-an abstract data type whose procedures run with \emph{automatic mutual exclusion} (only one process is active inside at a time).
+Semaphore mistakes (swapped or forgotten \code{wait}/\code{signal}) are easy to make and hard to find. A \textbf{monitor} is a language feature,
+a data type whose procedures run with \emph{automatic mutual exclusion} (only one process is active inside at a time).
 \textbf{Condition variables} (\code{x.wait()}, \code{x.signal()}) let a process wait inside the monitor for a condition. Java \code{synchronized} methods work this way.
 \end{suppbox}
 
@@ -1075,9 +1109,13 @@ an abstract data type whose procedures run with \emph{automatic mutual exclusion
 % =====================================================================
 
 \subsection{System Model and the Deadlock Problem}
-A system has a finite number of resources (CPU cycles, memory, files, I/O devices, locks), each with one or more identical \textbf{instances}.
-A process uses a resource in three steps: \textbf{request}, \textbf{use}, \textbf{release}. A set of processes is in a \textbf{deadlock}
-if every process in the set is waiting for an event (a resource release) that can be caused only by another process in the set.
+A system has a limited number of resources (CPU cycles, memory, files, I/O devices, locks). Each resource type has one or more identical \textbf{instances}.
+A process uses a resource in three steps: \textbf{request}, \textbf{use}, \textbf{release}.
+
+\begin{notebox}[Definition: Deadlock]
+A set of processes is in \textbf{deadlock} if every process in the set is waiting for an event (a resource being released) that only another process in the set can cause.
+So none of them can ever continue.
+\end{notebox}
 
 \par\noindent\begin{minipage}{\linewidth}\begin{lstlisting}[language=Pseudo,caption={Two threads that can deadlock},captionpos=b]
 // Thread 1                  // Thread 2
@@ -1087,24 +1125,27 @@ lock(B);   // waits for T2   lock(A);   // waits for T1
 unlock(B); unlock(A);        unlock(A); unlock(B);
 \end{lstlisting}\end{minipage}\par
 If Thread~1 locks $A$ and Thread~2 locks $B$ before either takes its second lock, each waits forever for the lock the other holds.
-A real-life analogue: two cars meeting on a one-lane bridge.
+Real-life example: two cars meeting on a one-lane bridge.
 
 \subsection{Necessary Conditions (Characterisation)}
-A deadlock can arise only if \textbf{all four} conditions hold at the same time:
+A deadlock can happen only if \textbf{all four} conditions hold at the same time:
 \begin{center}
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y}
 \hdr \hc{Condition} & \hc{Meaning} \\
 Mutual exclusion & At least one resource is non-sharable: only one process can use it at a time \\
-\rowcolor{RowAlt}Hold and wait & A process holds at least one resource while waiting for others held by other processes \\
-No preemption & A resource can be released only voluntarily by the process holding it \\
+\rowcolor{RowAlt}Hold and wait & A process holds at least one resource while waiting for others that are held by other processes \\
+No preemption & A resource can be released only by the process holding it, when it chooses to \\
 \rowcolor{RowAlt}Circular wait & There is a cycle of processes $P_0\to P_1\to\dots\to P_n\to P_0$, each waiting for a resource held by the next \\
 \end{tabularx}
 \end{center}
 
 \subsection{Resource-Allocation Graph}
-A \textbf{resource-allocation graph} is a directed graph. Vertices are processes (circles) and resource types (rectangles, with a dot for
-each instance). A \textbf{request edge} $P_i\to R_j$ means $P_i$ is waiting for an instance of $R_j$; an \textbf{assignment edge}
-$R_j\to P_i$ means an instance of $R_j$ is held by $P_i$.
+\begin{notebox}[Definition: Resource-allocation graph]
+A directed graph that shows which process holds and which process wants which resource.
+Processes are circles. Resource types are rectangles, with a dot for each instance.
+A \textbf{request edge} $P_i\to R_j$ means $P_i$ is waiting for an instance of $R_j$.
+An \textbf{assignment edge} $R_j\to P_i$ means an instance of $R_j$ is held by $P_i$.
+\end{notebox}
 
 \begin{figure}[H]
 \centering
@@ -1141,38 +1182,41 @@ $R_j\to P_i$ means an instance of $R_j$ is held by $P_i$.
 
 \begin{itemize}
 \item If the graph has \textbf{no cycle}, there is no deadlock.
-\item If there is a cycle and \textbf{each resource has exactly one instance}, there \emph{is} a deadlock.
-\item If there is a cycle and a resource has \textbf{several instances}, a deadlock \emph{may} exist (but not necessarily).
+\item If there is a cycle and \textbf{every resource has exactly one instance}, there \emph{is} a deadlock.
+\item If there is a cycle and some resource has \textbf{several instances}, there \emph{may} be a deadlock (but not always).
 \end{itemize}
 
 \subsection{Methods for Handling Deadlocks}
 \begin{enumerate}
 \item \textbf{Prevention}: make sure at least one of the four necessary conditions can never hold.
-\item \textbf{Avoidance}: let the OS use advance information about future requests so it grants only requests that keep the system in a \emph{safe state}.
-\item \textbf{Detection and recovery}: allow deadlocks, detect them, then recover.
-\item \textbf{Ignore the problem} (the ``ostrich algorithm''): pretend deadlocks never occur. Used by most general-purpose operating systems, including UNIX and Windows, because deadlocks are rare and the other methods are costly; the application programmer must avoid them.
+\item \textbf{Avoidance}: the OS uses advance information about future requests and grants only requests that keep the system in a \emph{safe state}.
+\item \textbf{Detection and recovery}: let deadlocks happen, detect them, then recover.
+\item \textbf{Ignore the problem} (the ``ostrich algorithm''): pretend deadlocks never happen. Most general-purpose operating systems, including UNIX and Windows, do this,
+  because deadlocks are rare and the other methods are costly. The application programmer must avoid them.
 \end{enumerate}
 
 \subsection{Deadlock Prevention}
 \begin{center}
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
 \hdr \hc{Condition attacked} & \hc{Method} & \hc{Drawback} \\
-Mutual exclusion & Make resources sharable where possible (read-only files) & Some resources (printers, mutex locks) are inherently non-sharable \\
-\rowcolor{RowAlt}Hold and wait & A process must request \emph{all} its resources at once, or must release everything before requesting more & Low resource utilisation; starvation of processes needing popular resources \\
-No preemption & If a process cannot get a requested resource, it releases what it holds (or the OS preempts them) and later restarts & Works for resources whose state can be saved (CPU registers, memory), not for printers or locks \\
-\rowcolor{RowAlt}Circular wait & Give every resource type a number and require each process to request resources in \emph{increasing} order & Order may not match natural use; programmers must follow the rule \\
+Mutual exclusion & Make resources sharable where possible (read-only files) & Some resources (printers, mutex locks) cannot be shared \\
+\rowcolor{RowAlt}Hold and wait & A process must request \emph{all} its resources at once, or release everything before asking for more & Low resource use; processes needing popular resources may starve \\
+No preemption & If a process cannot get a resource, it releases what it holds (or the OS takes it) and restarts later & Works for resources whose state can be saved (CPU registers, memory), not for printers or locks \\
+\rowcolor{RowAlt}Circular wait & Number every resource type and make each process request resources in \emph{increasing} order & The order may not match natural use; programmers must follow the rule \\
 \end{tabularx}
 \end{center}
-In the two-lock example above, requiring every thread to lock $A$ before $B$ removes the circular wait.
+In the two-lock example above, making every thread lock $A$ before $B$ removes the circular wait.
 
 \subsection{Deadlock Avoidance}
 \subsubsection{Safe state}
-A state is \textbf{safe} if the system can allocate resources to each process, in some order, up to its maximum and still avoid deadlock. Formally there must exist a
-\textbf{safe sequence} $\langle P_1,\dots,P_n\rangle$ in which the needs of each $P_i$ can be met by the currently available resources plus those held by all $P_j$ with $j<i$.
+\begin{notebox}[Definition: Safe state]
+A state is \textbf{safe} if the system can give every process its maximum need, in some order, and still avoid deadlock.
+This means a \textbf{safe sequence} $\langle P_1,\dots,P_n\rangle$ exists, where the need of each $P_i$ can be met by the available resources plus those held by all earlier $P_j$ ($j<i$).
+\end{notebox}
 
 \begin{itemize}
-\item A safe state is \emph{not} a deadlock and guarantees none will occur.
-\item An \textbf{unsafe} state \emph{may} lead to deadlock (not necessarily).
+\item A safe state is \emph{not} a deadlock, and no deadlock can happen from it.
+\item An \textbf{unsafe} state \emph{may} lead to deadlock (not always).
 \item Avoidance: grant a request only if the resulting state is safe.
 \end{itemize}
 
@@ -1189,31 +1233,31 @@ A state is \textbf{safe} if the system can allocate resources to each process, i
 \end{figure}
 
 \subsubsection{Banker's algorithm}
-Used when resource types have several instances. Each process declares its maximum need in advance. For $n$ processes and $m$ resource types:
+Used when a resource type has several instances. Each process declares its maximum need in advance. For $n$ processes and $m$ resource types:
 \begin{center}
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y}
 \hdr \hc{Structure} & \hc{Meaning} \\
-\code{Available[m]} & Number of available instances of each resource type \\
+\code{Available[m]} & Number of free instances of each resource type \\
 \rowcolor{RowAlt}\code{Max[n][m]} & Maximum demand of each process \\
-\code{Allocation[n][m]} & Instances currently allocated to each process \\
+\code{Allocation[n][m]} & Instances currently held by each process \\
 \rowcolor{RowAlt}\code{Need[n][m]} & Remaining need: \code{Need = Max - Allocation} \\
 \end{tabularx}
 \end{center}
 
 \textbf{Safety algorithm} (is the state safe?)
 \begin{enumerate}
-\item Set \code{Work = Available}; \code{Finish[i] = false} for all $i$.
+\item Set \code{Work = Available}, and \code{Finish[i] = false} for all $i$.
 \item Find a process $i$ with \code{Finish[i] = false} and \code{Need[i] $\le$ Work}. If none exists, go to step 4.
 \item \code{Work = Work + Allocation[i]}; \code{Finish[i] = true}; go to step 2.
-\item If \code{Finish[i] = true} for all $i$, the state is \textbf{safe}; otherwise it is unsafe.
+\item If \code{Finish[i] = true} for all $i$, the state is \textbf{safe}. Otherwise it is unsafe.
 \end{enumerate}
 
-\textbf{Resource-request algorithm} (process $P_i$ requests \code{Request[i]})
+\textbf{Resource-request algorithm} (process $P_i$ asks for \code{Request[i]})
 \begin{enumerate}
-\item If \code{Request[i] $\le$ Need[i]} go on; otherwise error (the process exceeded its maximum claim).
-\item If \code{Request[i] $\le$ Available} go on; otherwise $P_i$ must wait.
+\item If \code{Request[i] $\le$ Need[i]} go on. Otherwise it is an error (the process asked for more than its maximum).
+\item If \code{Request[i] $\le$ Available} go on. Otherwise $P_i$ must wait.
 \item Pretend to allocate: \code{Available -= Request[i]}, \code{Allocation[i] += Request[i]}, \code{Need[i] -= Request[i]}.
-  Run the safety algorithm. If safe, the allocation is made; if unsafe, restore the old state and $P_i$ waits.
+  Run the safety algorithm. If safe, make the allocation. If unsafe, undo it and $P_i$ waits.
 \end{enumerate}
 
 \textbf{Worked example.} Three resource types $A$ (10 instances), $B$ (5), $C$ (7) and five processes:
@@ -1228,7 +1272,7 @@ $P_2$ & 3 & 0 & 2 & 9 & 0 & 2 & 6 & 0 & 0 \\
 $P_4$ & 0 & 0 & 2 & 4 & 3 & 3 & 4 & 3 & 1 \\
 \end{tabular}
 \end{center}
-Here $\text{Need}=\text{Max}-\text{Allocation}$. Total allocated: $A=7$, $B=2$, $C=5$, so $\text{Available}=(10-7,\ 5-2,\ 7-5)=(3,3,2)$.
+$\text{Need}=\text{Max}-\text{Allocation}$. Total allocated: $A=7$, $B=2$, $C=5$, so $\text{Available}=(10-7,\ 5-2,\ 7-5)=(3,3,2)$.
 
 \emph{Is the state safe?} Apply the safety algorithm:
 \begin{center}
@@ -1242,7 +1286,7 @@ Here $\text{Need}=\text{Max}-\text{Allocation}$. Total allocated: $A=7$, $B=2$, 
 \end{tabular}
 \end{center}
 All processes can finish, so the state is \textbf{safe} with safe sequence $\langle P_1,P_3,P_0,P_2,P_4\rangle$. (Other safe sequences exist, for example
-$\langle P_1,P_3,P_4,P_0,P_2\rangle$.) The final Work equals the total resources $(10,5,7)$, a useful check.
+$\langle P_1,P_3,P_4,P_0,P_2\rangle$.) A useful check: the final Work equals the total resources $(10,5,7)$.
 
 \emph{Request 1:} $P_1$ requests $(1,0,2)$. Check $(1,0,2)\le\text{Need}_1=(1,2,2)$ and $\le\text{Available}=(3,3,2)$. Pretend to grant: Available $=(2,3,0)$,
 Allocation$_1=(3,0,2)$, Need$_1=(0,2,0)$. The safety algorithm still finds the safe sequence $\langle P_1,P_3,P_0,P_2,P_4\rangle$, so the request is \textbf{granted}.
@@ -1250,13 +1294,13 @@ Allocation$_1=(3,0,2)$, Need$_1=(0,2,0)$. The safety algorithm still finds the s
 \emph{Request 2:} $P_4$ then requests $(3,3,0)$. It is within its need, but Available is now $(2,3,0)$ and $3>2$, so $P_4$ must \textbf{wait}.
 
 \emph{Request 3:} $P_0$ then requests $(0,2,0)$. It is $\le$ Need and $\le$ Available $(2,3,0)$. Pretend to grant: Available $=(2,1,0)$. No process has
-Need $\le(2,1,0)$ (for example $P_1$ needs $(0,2,0)$ but only 1 unit of $B$ is free), so the state would be \textbf{unsafe}: the request is \textbf{denied}.
+Need $\le(2,1,0)$ (for example $P_1$ needs $(0,2,0)$ but only 1 unit of $B$ is free), so the state would be \textbf{unsafe}. The request is \textbf{denied}.
 
 \subsection{Deadlock Detection}
-If neither prevention nor avoidance is used, the system must detect deadlocks.
+If the system uses neither prevention nor avoidance, it must be able to detect deadlocks.
 
-\textbf{Single instance of each resource: wait-for graph.} Remove the resource nodes from the resource-allocation graph and draw an edge $P_i\to P_j$ if $P_i$ is waiting for a resource held by $P_j$.
-A \textbf{cycle in the wait-for graph means deadlock}. The algorithm searches for a cycle, costing $O(n^2)$.
+\textbf{Single instance of each resource: wait-for graph.} Remove the resource nodes from the resource-allocation graph, and draw an edge $P_i\to P_j$ if $P_i$ is waiting for a resource held by $P_j$.
+A \textbf{cycle in the wait-for graph means deadlock}. The algorithm looks for a cycle and costs $O(n^2)$.
 
 \begin{figure}[H]
 \centering
@@ -1270,7 +1314,7 @@ A \textbf{cycle in the wait-for graph means deadlock}. The algorithm searches fo
 \end{figure}
 
 \textbf{Several instances: a variant of the Banker's algorithm.} Use \code{Allocation}, \code{Available} and a \code{Request} matrix (current outstanding requests).
-Mark processes that hold nothing as finished; then repeatedly find an unfinished $P_i$ with \code{Request[i] $\le$ Work}, assume it finishes and add its allocation to \code{Work}.
+Mark processes that hold nothing as finished. Then repeatedly find an unfinished $P_i$ with \code{Request[i] $\le$ Work}, assume it finishes, and add its allocation to \code{Work}.
 Any process that can never be marked is \textbf{deadlocked}.
 
 \textbf{Example.} Resource types $A$ (7), $B$ (2), $C$ (6), five processes, $\text{Available}=(0,0,0)$:
@@ -1291,15 +1335,15 @@ $P_4$ (request $(0,0,2)$) fits: Work $=(7,2,6)$. Every process finishes: \textbf
 Now suppose $P_2$ makes one more request $(0,0,1)$. After $P_0$ finishes, Work $=(0,1,0)$, which is not enough for any other process (all need some $A$ or $C$).
 Processes $P_1,P_2,P_3,P_4$ are \textbf{deadlocked}.
 
-\textbf{When to run detection?} It depends on how often deadlocks occur and how many processes they would affect. Running it at every request detects early but is expensive;
-common choices are periodic runs or when CPU utilisation drops.
+\textbf{When to run detection?} It depends on how often deadlocks happen and how many processes they would affect. Running it at every request finds deadlocks early but is expensive.
+Common choices are to run it periodically, or when CPU utilisation drops.
 
 \subsection{Recovery from Deadlock}
 \begin{center}
 \begin{tabularx}{\textwidth}{>{\bfseries}l Y}
 \hdr \hc{Method} & \hc{Description} \\
-Process termination: abort all & Breaks the deadlock surely, but throws away all work done \\
-\rowcolor{RowAlt}Process termination: one at a time & Abort one process after another until the cycle is broken; detection must be rerun each time. Choose the victim by priority, work done so far, resources held, resources still needed, and whether it is interactive or batch \\
+Process termination: abort all & Surely breaks the deadlock, but throws away all the work done \\
+\rowcolor{RowAlt}Process termination: one at a time & Abort one process after another until the cycle is broken. Detection must be run again each time. Choose the victim by priority, work done so far, resources held, resources still needed, and whether it is interactive or batch \\
 Resource preemption & Take resources away from some processes and give them to others until the deadlock ends. Needs: a way to \emph{select a victim}, a way to \emph{roll back} the process to a safe state, and protection against \emph{starvation} (the same process always picked as victim) \\
 \end{tabularx}
 \end{center}
@@ -1341,17 +1385,17 @@ $n$ consecutive \code{fork()} calls & $2^n$ processes (including the original) \
 
 \subsection{Points to Remember}
 \begin{enumerate}
-\item A process is a program in execution; its state is saved in the PCB, and a context switch saves one PCB and loads another.
+\item A process is a program in execution. Its state is saved in the PCB, and a context switch saves one PCB and loads another.
 \item Waiting $\to$ Ready (not Waiting $\to$ Running) when the awaited event occurs.
-\item \code{fork()} returns 0 in the child and the child's PID in the parent; \code{exec()} replaces the program; \code{wait()} collects the exit status.
-\item A zombie has terminated but not been waited for; an orphan has lost its parent and is adopted by init/systemd.
-\item Threads share code, data and files; each has its own registers and stack. Many-to-one: one block blocks all; one-to-one: Linux/Windows.
-\item SJF is optimal for average waiting time but needs burst prediction and can starve long jobs; SRTF is its preemptive form.
+\item \code{fork()} returns 0 in the child and the child's PID in the parent. \code{exec()} replaces the program. \code{wait()} collects the exit status.
+\item A zombie has ended but not been waited for. An orphan has lost its parent and is adopted by init/systemd.
+\item Threads share code, data and files. Each has its own registers and stack. Many-to-one: one block blocks all. One-to-one: Linux/Windows.
+\item SJF is optimal for average waiting time but needs burst prediction and can starve long jobs. SRTF is its preemptive form.
 \item Priority scheduling can starve; \textbf{aging} fixes it. Round Robin behaves like FCFS when $q$ is large and wastes time on switching when $q$ is tiny.
 \item A critical-section solution needs mutual exclusion, progress and bounded waiting.
-\item A semaphore is manipulated only by atomic \code{wait} and \code{signal}; wrong ordering of waits can cause deadlock.
-\item Deadlock needs mutual exclusion, hold and wait, no preemption \textbf{and} circular wait; breaking any one prevents it.
-\item A safe state cannot deadlock; an unsafe state may. The Banker's algorithm keeps the system in a safe state.
+\item A semaphore is changed only by atomic \code{wait} and \code{signal}. Wrong ordering of waits can cause deadlock.
+\item Deadlock needs mutual exclusion, hold and wait, no preemption \textbf{and} circular wait. Breaking any one prevents it.
+\item A safe state cannot deadlock. An unsafe state may. The Banker's algorithm keeps the system in a safe state.
 \end{enumerate}
 
 % =====================================================================
@@ -1500,7 +1544,7 @@ P3 & 4 & 1 & 12 & 8 & 7 & 7 \\
 \end{tabular}
 \end{figure}
 
-\textbf{Non-preemptive SJF.} At time 7 the ready processes are $P_2$ (4), $P_3$ (1), $P_4$ (4): $P_3$ runs first, then $P_2$ (earlier arrival breaks the tie), then $P_4$.
+\textbf{Non-preemptive SJF.} At time 7 the ready processes are $P_2$ (4), $P_3$ (1), $P_4$ (4). $P_3$ runs first, then $P_2$ (it arrived earlier, so it wins the tie), then $P_4$.
 \begin{figure}[H]\centering
 \begin{ganttchart}[x unit=0.450cm,vgrid={*{16}{draw=black!10}},hgrid]{0}{15}
 \gantttitlelist{0,...,15}{1}\\
@@ -1518,7 +1562,7 @@ P3 & 4 & 1 & 8 & 4 & 3 & 3 \\
 \end{tabular}
 \end{figure}
 
-\textbf{SRTF.} $P_2$ (4) preempts $P_1$ (remaining 5) at time 2. $P_3$ (1) preempts $P_2$ (remaining 2) at time 4. Then $P_2$ finishes, $P_4$ (4) runs before $P_1$ (remaining 5).
+\textbf{SRTF.} $P_2$ (4) preempts $P_1$ (remaining 5) at time 2. $P_3$ (1) preempts $P_2$ (remaining 2) at time 4. Then $P_2$ finishes, and $P_4$ (4) runs before $P_1$ (remaining 5).
 \begin{figure}[H]\centering
 \begin{ganttchart}[x unit=0.450cm,vgrid={*{16}{draw=black!10}},hgrid]{0}{15}
 \gantttitlelist{0,...,15}{1}\\
@@ -1536,7 +1580,7 @@ P3 & 4 & 1 & 5 & 1 & 0 & 0 \\
 \end{tabular}
 \end{figure}
 
-\textbf{Round Robin, $q=2$.} Queue order: $P_1$ runs 0--2; $P_2$ arrives at 2 and joins before the preempted $P_1$; $P_3$ arrives at 4 and joins before the preempted $P_2$, and so on.
+\textbf{Round Robin, $q=2$.} Queue order: $P_1$ runs 0--2. $P_2$ arrives at 2 and joins before the preempted $P_1$. $P_3$ arrives at 4 and joins before the preempted $P_2$, and so on.
 \begin{figure}[H]\centering
 \begin{ganttchart}[x unit=0.450cm,vgrid={*{16}{draw=black!10}},hgrid]{0}{15}
 \gantttitlelist{0,...,15}{1}\\
@@ -1563,10 +1607,10 @@ SRTF & 3.00 & 7.00 \\
 \rowcolor{RowAlt}Round Robin ($q=2$) & 5.00 & 9.00 \\
 \end{tabularx}
 \end{center}
-SRTF gives the smallest averages here; Round Robin gives the best response time (average 1.5) but the largest waiting time.
+SRTF gives the smallest averages here. Round Robin gives the best response time (average 1.5) but the largest waiting time.
 
 \subsection{Solution to Question~\ref{q:rr3}}
-With $q=3$: $P_1$ runs 0--3 (remaining 2); by time 3, $P_2$, $P_3$, $P_4$ have arrived and join the queue before $P_1$, giving the order $P_2,P_3,P_4,P_1$.
+With $q=3$: $P_1$ runs 0--3 (remaining 2). By time 3, $P_2$, $P_3$, $P_4$ have arrived and join the queue before $P_1$, so the order is $P_2,P_3,P_4,P_1$.
 \begin{figure}[H]\centering
 \begin{ganttchart}[x unit=0.450cm,vgrid={*{22}{draw=black!10}},hgrid]{0}{21}
 \gantttitlelist{0,...,21}{1}\\
@@ -1583,7 +1627,7 @@ P3 & 2 & 8 & 22 & 20 & 12 & 4 \\
 \textbf{Average} &  &  &  & \textbf{14} & \textbf{8.5} & \textbf{3} \\
 \end{tabular}
 \end{figure}
-Average waiting time $=(9+2+12+11)/4=8.5$; average turnaround time $=14$.
+Average waiting time $=(9+2+12+11)/4=8.5$. Average turnaround time $=14$.
 
 \subsection{Solution to Question~\ref{q:amdahl}}
 $S=0.25$.
@@ -1600,13 +1644,13 @@ $\tau_1=0.5(6)+0.5(10)=8$; $\tau_2=0.5(4)+0.5(8)=6$; $\tau_3=0.5(6)+0.5(6)=6$; $
 \subsection{Solution to Question~\ref{q:fork}}
 \begin{enumerate}[label=(\alph*)]
 \item Each \code{fork()} doubles the processes: $2^3=\mathbf{8}$ processes (7 new).
-\item The loop has 4 iterations; every process, parent and children alike, forks in each: $2^4=\mathbf{16}$ processes (15 new).
-\item Only the child (\code{fork()} returns 0) forks again: original, its child, and that child's child, $\mathbf{3}$ processes.
+\item The loop runs 4 times, and every process (parent and children) forks in each round: $2^4=\mathbf{16}$ processes (15 new).
+\item Only the child (where \code{fork()} returns 0) forks again: the original, its child, and that child's child, so $\mathbf{3}$ processes.
 \end{enumerate}
 
 \subsection{Solution to Question~\ref{q:race}}
-If one thread finishes before the other starts, the result is 5. If both load the value 5 before either stores, the increment stores 6 and the decrement stores 4, and
-whichever store comes last wins: the final value is \textbf{4} or \textbf{6}. So the possible values are \textbf{4, 5 and 6}; only 5 is correct.
+If one thread finishes before the other starts, the result is 5. If both load the value 5 before either stores, the increment stores 6 and the decrement stores 4,
+and whichever store comes last wins: the final value is \textbf{4} or \textbf{6}. So the possible values are \textbf{4, 5 and 6}. Only 5 is correct.
 
 \subsection{Solution to Question~\ref{q:sem}}
 $S=3\to2\to1\to0$ after the first three \code{wait}s (none blocks). The fourth \code{wait} gives $S=-1$ and \textbf{blocks} the caller. The \code{signal} gives $S=0$ and wakes it.
@@ -1619,14 +1663,14 @@ $P_0=(2,2,1)$, $P_1=(1,1,1)$, $P_2=(2,1,2)$, $P_3=(1,1,1)$.
 (b) Safety algorithm: Work $=(2,1,1)$. $P_0$ needs $(2,2,1)$: no. $P_1$ needs $(1,1,1)\le(2,1,1)$: yes, Work $=(3,2,1)$. $P_0$ $(2,2,1)\le(3,2,1)$: yes, Work $=(4,2,2)$.
 $P_2$ $(2,1,2)\le(4,2,2)$: yes, Work $=(5,2,3)$. $P_3$ $(1,1,1)$: yes, Work $=(5,3,4)$. Safe sequence $\langle P_1,P_0,P_2,P_3\rangle$ (the final Work equals the totals).
 
-(c) $P_2$ requests $(1,0,0)$: $\le\text{Need}_2=(2,1,2)$ and $\le\text{Available}$. Pretend: Available $=(1,1,1)$, Allocation$_2=(2,0,1)$, Need$_2=(1,1,2)$. $P_1$ $(1,1,1)\le(1,1,1)$ finishes: Work $=(2,2,1)$; $P_0$ $(2,2,1)$ finishes: Work $=(3,2,2)$; $P_2$ $(1,1,2)$: Work $=(5,2,3)$; $P_3$: yes. Safe, so \textbf{granted}.
+(c) $P_2$ requests $(1,0,0)$: $\le\text{Need}_2=(2,1,2)$ and $\le\text{Available}$. Pretend: Available $=(1,1,1)$, Allocation$_2=(2,0,1)$, Need$_2=(1,1,2)$. $P_1$ $(1,1,1)\le(1,1,1)$ finishes: Work $=(2,2,1)$. $P_0$ $(2,2,1)$ finishes: Work $=(3,2,2)$. $P_2$ $(1,1,2)$: Work $=(5,2,3)$. $P_3$: yes. Safe, so \textbf{granted}.
 
 (d) $P_0$ requests $(1,0,1)$ from the original state: $\le\text{Need}_0$ and $\le(2,1,1)$. Pretend: Available $=(1,1,0)$, Need$_0=(1,2,0)$. Needs: $P_0(1,2,0)$, $P_1(1,1,1)$, $P_2(2,1,2)$, $P_3(1,1,1)$. With Work $=(1,1,0)$, none can proceed ($P_0$ needs 2 of $B$; the others need $C$).
 The state is unsafe, so the request is \textbf{denied} (the resources exist, but granting would risk deadlock).
 
 \subsection{Solution to Question~\ref{q:min}}
-In the worst case each of $n=4$ processes holds $m-1=2$ units and still needs one more. $4\times2=8$ units can then be fully allocated with every process waiting: \textbf{8 units can deadlock}.
-With $R=n(m-1)+1=4\times2+1=\mathbf{9}$ units, at least one process can always obtain its third unit, finish, and release its units, so no deadlock occurs.
+In the worst case each of the $n=4$ processes holds $m-1=2$ units and still needs one more. $4\times2=8$ units can then be fully allocated with every process waiting, so \textbf{8 units can deadlock}.
+With $R=n(m-1)+1=4\times2+1=\mathbf{9}$ units, at least one process can always get its third unit, finish, and release its units, so no deadlock occurs.
 
 \subsection{Solution to Question~\ref{q:rrw}}
 A process waits while the other $n-1=5$ processes each use a full quantum: $5\times20=\mathbf{100\ ms}$.
