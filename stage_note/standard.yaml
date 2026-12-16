@@ -20,11 +20,19 @@ semesters:
   3sem:
     name: "Third semester"
     subjects:
-      ad:   "Advanced Databases"
+      ad:   "Android Deveopement "
       ca:   "Computer Architecture"
       java: "Java Programming"
       os:   "Operating Systems"
       ps:   "Probability & Statistics"
+  4sem:
+    name: "Fourth semester"
+    subjects:
+      daa:  "Design and Analysis of Algorithms"
+      fds:  "Fundamentals of Database System"
+      py:   "Fundamentals of Programming in Python"
+      adsa: "Advanced Data Structures and Algorithms"
+      evs:  "Environmental Science"
 
   # Example: per-semester overrides
   # 4sem:
