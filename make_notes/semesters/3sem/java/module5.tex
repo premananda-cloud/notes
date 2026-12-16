@@ -1,0 +1,554 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+\newcommand{\defn}[1]{\begin{notebox}[Definition]#1\end{notebox}}
+
+\begin{document}
+
+\moduletitle{5}{Multithreaded Programming}{%
+  Threads \textbullet\ creating threads \textbullet\ life cycle \textbullet\ thread methods \textbullet\ stopping and blocking \textbullet\
+  thread exceptions \textbullet\ priority \textbullet\ synchronization \textbullet\ deadlock \textbullet\
+  inter-thread communication \textbullet\ vectors, lists and maps}
+
+\tableofcontents
+\clearpage
+
+% =====================================================================
+\section{Threads and Multithreading}
+
+\defn{A \textbf{thread} is the smallest unit of execution inside a process.\\
+\textbf{Multithreading} is running two or more threads of one program concurrently.}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{Feature} & \hc{Process} & \hc{Thread} \\
+Meaning        & A program in execution & One path of execution in a process \\
+Memory         & Separate & Shared with other threads of the process \\
+Communication  & Slower & Faster (shared memory) \\
+Creation cost  & High & Low \\
+Context switch & Heavier & Lighter \\
+\end{tabularx}
+
+Why use it?
+\begin{itemize}
+  \item CPU stays busy while one task waits.
+  \item The program stays responsive.
+  \item Uses multiple cores.
+\end{itemize}
+
+Every Java program starts with one thread, the \textbf{main thread}.
+
+% =====================================================================
+\section{Creating Threads}
+
+The code a thread runs goes in \code{run()}. Call \code{start()} to begin the thread.
+
+\subsection{Extending the \code{Thread} Class}
+
+\begin{lstlisting}
+class MyThread extends Thread {
+    @Override
+    public void run() {
+        for (int i = 1; i <= 3; i++)
+            System.out.println("Child " + i);
+    }
+}
+
+public class ExtendThreadDemo {
+    public static void main(String[] args) throws InterruptedException {
+        MyThread t = new MyThread();
+        t.start();
+        t.join();                       // main waits for t
+        System.out.println("Main done");
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Child 1
+Child 2
+Child 3
+Main done
+\end{lstlisting}
+
+\subsection{Implementing the \code{Runnable} Interface}
+
+\defn{\code{Runnable} is a functional interface with one method, \code{run()}. It describes a \emph{task}; a \code{Thread} executes it.}
+
+\begin{lstlisting}
+class Task implements Runnable {
+    public void run() {
+        System.out.println("Running in " + Thread.currentThread().getName());
+    }
+}
+
+public class RunnableDemo {
+    public static void main(String[] args) throws InterruptedException {
+        Thread t = new Thread(new Task(), "worker");
+        t.start();
+        t.join();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Running in worker
+\end{lstlisting}
+
+With a lambda (Java 8+):
+
+\begin{lstlisting}
+new Thread(() -> System.out.println("Hello from a lambda")).start();
+\end{lstlisting}
+
+\subsection{Which to Use?}
+
+\begin{tabularx}{\linewidth}{Y Y}
+\hdr \hc{\texttt{extends Thread}} & \hc{\texttt{implements Runnable}} \\
+Cannot extend another class & Can still extend another class \\
+Task and thread are one object & Task is separate from the thread \\
+Fine for small programs & Preferred; one task can be shared \\
+\end{tabularx}
+
+\begin{warnbox}[\code{start()} vs \code{run()}]
+\code{start()} creates a new thread, which then calls \code{run()}. Calling \code{run()} yourself is an ordinary method call
+on the current thread. Calling \code{start()} twice throws \code{IllegalThreadStateException}.
+\end{warnbox}
+
+% =====================================================================
+\section{Thread Life Cycle}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\footnotesize\ttfamily, >=Stealth,
+  st/.style={draw=ModBlue,fill=ModBlue!8,rounded corners=3pt,minimum width=3cm,minimum height=0.8cm}]
+  \node[st] (n) at (0,0) {NEW};
+  \node[st] (r) at (4.5,0) {RUNNABLE};
+  \node[st] (t) at (9.8,0) {TERMINATED};
+  \node[st] (b) at (0,-2.4) {BLOCKED};
+  \node[st] (w) at (4.5,-2.4) {WAITING};
+  \node[st] (tw) at (9.8,-2.4) {TIMED\_WAITING};
+  \draw[->] (n) -- node[above]{start()} (r);
+  \draw[->] (r) -- node[above]{run() ends} (t);
+  \draw[<->] (r) -- (b);
+  \draw[<->] (r) -- (w);
+  \draw[<->] (r) -- (tw);
+\end{tikzpicture}
+\caption{Thread states (\code{Thread.State}).}
+\end{figure}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}l Y Y}
+\hdr \hc{State} & \hc{Meaning} & \hc{Entered by} \\
+NEW            & Created, not started & \code{new Thread()} \\
+RUNNABLE       & Running or ready to run & \code{start()} \\
+BLOCKED        & Waiting for a lock & Entering a locked \code{synchronized} region \\
+WAITING        & Waiting with no time limit & \code{wait()}, \code{join()} \\
+TIMED\_WAITING & Waiting with a time limit & \code{sleep(ms)}, \code{wait(ms)}, \code{join(ms)} \\
+TERMINATED     & Finished & \code{run()} returns or throws \\
+\end{tabularx}
+
+\begin{examtip}
+Many textbooks show a separate ``Running'' state. Java has no such state: ready and running are both \code{RUNNABLE}.
+\end{examtip}
+
+\begin{lstlisting}
+public class StateDemo {
+    public static void main(String[] args) throws InterruptedException {
+        Thread t = new Thread(() -> { });
+        System.out.println(t.getState());
+        t.start();
+        t.join();
+        System.out.println(t.getState());
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+NEW
+TERMINATED
+\end{lstlisting}
+
+% =====================================================================
+\section{Using Thread Methods}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}l Y}
+\hdr \hc{Method} & \hc{Does} \\
+start()                  & Starts a new thread \\
+run()                    & Holds the thread's work \\
+sleep(ms)                & Pauses the current thread (static) \\
+join()                   & Waits for another thread to finish \\
+yield()                  & Hint that others may run (static) \\
+interrupt()              & Asks a thread to stop what it is doing \\
+isAlive()                & Started and not yet finished? \\
+getName(), setName()     & Thread name \\
+getPriority(), setPriority() & Thread priority \\
+currentThread()          & The thread running this code (static) \\
+\end{tabularx}
+
+\subsection{Daemon Threads}
+
+\defn{A \textbf{daemon thread} is a background thread. The JVM does not wait for it before exiting.}
+
+Call \code{t.setDaemon(true)} \textbf{before} \code{start()}.
+
+% =====================================================================
+\section{Stopping and Blocking a Thread}
+
+\defn{A thread is \textbf{blocked} (in the general sense) when it is temporarily unable to run: sleeping, waiting or waiting for a lock.}
+
+\begin{warnbox}[Do not use]
+\code{stop()}, \code{suspend()} and \code{resume()} are deprecated and unsafe. In recent Java versions they throw an exception or have been removed.
+\end{warnbox}
+
+A thread should stop \emph{itself} when asked.
+
+\subsection{Using \code{interrupt()}}
+
+\begin{lstlisting}
+public class InterruptDemo {
+    public static void main(String[] args) throws InterruptedException {
+        Thread t = new Thread(() -> {
+            try {
+                Thread.sleep(10_000);
+                System.out.println("Woke up normally");
+            } catch (InterruptedException e) {
+                System.out.println("Interrupted, stopping");
+            }
+        });
+        t.start();
+        t.interrupt();
+        t.join();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Interrupted, stopping
+\end{lstlisting}
+
+\subsection{Using a \code{volatile} Flag}
+
+\begin{lstlisting}
+class Worker implements Runnable {
+    private volatile boolean running = true;
+    public void stop() { running = false; }
+    public void run() {
+        while (running) { /* do work */ }
+        System.out.println("Stopped");
+    }
+}
+
+public class FlagDemo {
+    public static void main(String[] args) throws InterruptedException {
+        Worker w = new Worker();
+        Thread t = new Thread(w);
+        t.start();
+        Thread.sleep(100);
+        w.stop();
+        t.join();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Stopped
+\end{lstlisting}
+
+% =====================================================================
+\section{Thread Exceptions}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily\small}l Y}
+\hdr \hc{Exception} & \hc{When} \\
+InterruptedException         & Thread is interrupted while sleeping, waiting or joining (checked) \\
+IllegalThreadStateException  & \code{start()} called twice \\
+IllegalMonitorStateException & \code{wait()} or \code{notify()} without holding the lock \\
+IllegalArgumentException     & Priority outside 1--10, or negative sleep time \\
+\end{tabularx}
+
+\begin{itemize}
+  \item \code{run()} cannot declare checked exceptions, so catch them inside it.
+  \item An uncaught exception ends only that thread; others keep running.
+  \item Never ignore \code{InterruptedException}. Stop the thread, or set the flag again:\\ \code{Thread.currentThread().interrupt();}
+\end{itemize}
+
+% =====================================================================
+\section{Thread Priority}
+
+\defn{\textbf{Priority} is a number from 1 to 10 that hints to the scheduler which thread is more important.}
+
+\begin{itemize}
+  \item \code{Thread.MIN\_PRIORITY} = 1
+  \item \code{Thread.NORM\_PRIORITY} = 5 (the main thread's default)
+  \item \code{Thread.MAX\_PRIORITY} = 10
+\end{itemize}
+
+\begin{lstlisting}
+Thread t = new Thread(task);
+t.setPriority(Thread.MAX_PRIORITY);
+t.start();
+\end{lstlisting}
+
+A new thread inherits its creator's priority. Priority is platform dependent, so never rely on it for correct results.
+
+% =====================================================================
+\section{Synchronization}
+
+\defn{A \textbf{race condition} occurs when threads change shared data at the same time and the result depends on timing.\\
+\textbf{Synchronization} lets only one thread at a time use the shared data.\\
+A \textbf{monitor} (lock) is what a thread must hold to enter a synchronized region. Every object has one.}
+
+\code{count++} is really three steps: read, add, write. Two threads can read the same value and one update is lost.
+
+\subsection{Synchronized Methods}
+
+\begin{lstlisting}
+class Counter {
+    private int count;
+    synchronized void increment() { count++; }
+    synchronized int get()        { return count; }
+}
+
+public class SyncDemo {
+    public static void main(String[] args) throws InterruptedException {
+        Counter c = new Counter();
+        Runnable task = () -> {
+            for (int i = 0; i < 10000; i++) c.increment();
+        };
+        Thread a = new Thread(task), b = new Thread(task);
+        a.start();  b.start();
+        a.join();   b.join();
+        System.out.println(c.get());
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+20000
+\end{lstlisting}
+
+Without \code{synchronized} the result is often less than 20000.
+
+\subsection{Synchronized Blocks}
+
+Lock only the lines that need it.
+
+\begin{lstlisting}
+class Account {
+    private double balance;
+    private final Object lock = new Object();
+
+    void deposit(double amt) {
+        synchronized (lock) { balance += amt; }
+    }
+    void withdraw(double amt) {
+        synchronized (lock) {             // same lock for the same data
+            if (balance >= amt) balance -= amt;
+        }
+    }
+}
+\end{lstlisting}
+
+\begin{itemize}
+  \item A synchronized instance method locks \code{this}.
+  \item A synchronized static method locks the \code{Class} object.
+\end{itemize}
+
+\subsection{\code{volatile}}
+
+\defn{\code{volatile} makes a change to a variable visible to all threads. It does \textbf{not} make \code{count++} safe.}
+
+% =====================================================================
+\section{Deadlock}
+
+\defn{\textbf{Deadlock:} two or more threads wait forever, each holding a lock the other needs.}
+
+\begin{lstlisting}
+// Thread 1                      // Thread 2
+synchronized (A) {               synchronized (B) {
+    synchronized (B) { }             synchronized (A) { }
+}                                }
+\end{lstlisting}
+
+Prevention:
+\begin{itemize}
+  \item Take locks in the \textbf{same order} everywhere.
+  \item Avoid nested locks.
+  \item Use \code{ReentrantLock.tryLock()} with a time limit.
+\end{itemize}
+
+% =====================================================================
+\section{Inter-thread Communication}
+
+\defn{\textbf{Inter-thread communication} lets synchronized threads signal each other using \code{wait()}, \code{notify()} and \code{notifyAll()}.}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}l Y}
+\hdr \hc{Method} & \hc{Does} \\
+wait()      & Releases the lock and waits \\
+notify()    & Wakes one waiting thread \\
+notifyAll() & Wakes all waiting threads \\
+\end{tabularx}
+
+They belong to \code{Object} and must be called while holding that object's lock.
+
+\subsection{Producer--Consumer}
+
+The producer waits while the slot is full; the consumer waits while it is empty.
+
+\begin{lstlisting}
+class Slot {
+    private int item;
+    private boolean full;
+
+    synchronized void put(int x) throws InterruptedException {
+        while (full) wait();
+        item = x;  full = true;
+        notifyAll();
+    }
+    synchronized int take() throws InterruptedException {
+        while (!full) wait();
+        full = false;
+        notifyAll();
+        return item;
+    }
+}
+
+public class ProducerConsumer {
+    public static void main(String[] args) throws InterruptedException {
+        Slot s = new Slot();
+        Thread producer = new Thread(() -> {
+            try {
+                for (int i = 1; i <= 3; i++) s.put(i);
+            } catch (InterruptedException e) { }
+        });
+        producer.start();
+        for (int i = 1; i <= 3; i++)
+            System.out.println("Got " + s.take());
+        producer.join();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Got 1
+Got 2
+Got 3
+\end{lstlisting}
+
+\begin{tipbox}
+Call \code{wait()} inside a \code{while}, not an \code{if}: check the condition again after waking.
+\end{tipbox}
+
+\begin{tabularx}{\linewidth}{Y Y}
+\hdr \hc{\texttt{wait()}} & \hc{\texttt{sleep()}} \\
+Method of \code{Object} & Static method of \code{Thread} \\
+Releases the lock & Keeps the lock \\
+Needs synchronized context & Can be called anywhere \\
+Ends on notify or timeout & Ends when time is over \\
+\end{tabularx}
+
+% =====================================================================
+\section{Vectors, Lists and Maps}
+
+\defn{The \textbf{Collections Framework} (\code{java.util}) provides ready-made classes to store groups of objects.}
+
+\subsection{List and ArrayList}
+
+\defn{A \textbf{List} is an ordered collection that allows duplicates and access by index.}
+
+\begin{lstlisting}
+import java.util.*;
+
+public class ListDemo {
+    public static void main(String[] args) {
+        List<String> list = new ArrayList<>();
+        list.add("A");
+        list.add("B");
+        list.add("A");
+        list.remove("B");
+        System.out.println(list + " size=" + list.size() + " first=" + list.get(0));
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+[A, A] size=2 first=A
+\end{lstlisting}
+
+\subsection{Vector}
+
+\defn{A \textbf{Vector} is a growable array like \code{ArrayList}, but its methods are synchronized.}
+
+\begin{lstlisting}
+import java.util.Vector;
+
+public class VectorDemo {
+    public static void main(String[] args) {
+        Vector<Integer> v = new Vector<>();
+        v.add(10);
+        v.addElement(20);                       // older method name
+        System.out.println(v + " " + v.firstElement() + " " + v.lastElement());
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+[10, 20] 10 20
+\end{lstlisting}
+
+\subsection{Map}
+
+\defn{A \textbf{Map} stores \emph{key--value} pairs. Keys are unique.}
+
+\begin{lstlisting}
+import java.util.*;
+
+public class MapDemo {
+    public static void main(String[] args) {
+        Map<String, Integer> marks = new TreeMap<>();   // sorted by key
+        marks.put("Ravi", 70);
+        marks.put("Anu", 85);
+        marks.put("Ravi", 75);                          // replaces 70
+        for (Map.Entry<String, Integer> e : marks.entrySet())
+            System.out.println(e.getKey() + " = " + e.getValue());
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Anu = 85
+Ravi = 75
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}l Y l}
+\hdr \hc{Class} & \hc{Feature} & \hc{Synchronized?} \\
+ArrayList         & Fast access by index & No \\
+LinkedList        & Easy insert and remove at the ends & No \\
+Vector            & Older resizable array & Yes \\
+HashMap           & No guaranteed order & No \\
+TreeMap           & Sorted by key & No \\
+Hashtable         & Older map, no \code{null} & Yes \\
+ConcurrentHashMap & Preferred map for threads & Thread-safe \\
+\end{tabularx}
+
+% =====================================================================
+\section{Quick Reference -- Module 5}
+
+\subsection{Points to Remember}
+
+\begin{examtip}
+\begin{itemize}
+  \item Create threads by extending \code{Thread} or implementing \code{Runnable}.
+  \item \code{start()} makes a new thread; \code{run()} alone does not.
+  \item Six states: NEW, RUNNABLE, BLOCKED, WAITING, TIMED\_WAITING, TERMINATED.
+  \item Priority 1 to 10, default 5; only a hint.
+  \item \code{synchronized} gives one-at-a-time access; \code{volatile} gives visibility only.
+  \item \code{wait()} releases the lock; \code{sleep()} does not.
+  \item List keeps order; Map stores key--value pairs; Vector is synchronized.
+\end{itemize}
+\end{examtip}
+
+\subsection{Frequently Asked Questions}
+
+\begin{enumerate}
+  \item Differentiate between a process and a thread.
+  \item Explain the two ways of creating a thread.
+  \item Explain the thread life cycle with a diagram.
+  \item How is a thread stopped or blocked safely?
+  \item What is thread priority?
+  \item What is synchronization? Differentiate between a synchronized method and block.
+  \item What is a deadlock and how is it prevented?
+  \item Explain the producer--consumer problem.
+  \item Differentiate between \code{wait()} and \code{sleep()}.
+  \item Compare \code{Vector}, \code{ArrayList} and \code{HashMap}.
+\end{enumerate}
+
+\begin{center}\color{gray}\small --- End of Module 5: Multithreaded Programming ---\end{center}
+
+\end{document}

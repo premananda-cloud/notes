@@ -1,0 +1,2166 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+
+\begin{document}
+
+\moduletitle{2}{Objects and Classes}{%
+  Class fundamentals \textbullet\ objects and references \textbullet\ methods \textbullet\ constructors \textbullet\
+  \code{this} \textbullet\ garbage collection \textbullet\ a Stack class \textbullet\ overloading \textbullet\ argument passing \textbullet\
+  recursion \textbullet\ access control \textbullet\ \code{static} \textbullet\ \code{final} \textbullet\ arrays \textbullet\
+  inheritance \textbullet\ \code{super} \textbullet\ overriding \textbullet\ dynamic dispatch \textbullet\ abstract classes \textbullet\
+  the \code{Object} class}
+
+\tableofcontents
+\clearpage
+
+% =====================================================================
+\section{Class Fundamentals}
+
+A \textbf{class} is a blueprint (template) that defines the \emph{data} and the \emph{behaviour} of a kind of thing.
+An \textbf{object} is a concrete \emph{instance} of a class: it occupies memory and holds actual values.
+A class is a logical construct; an object is its physical reality.
+Every time you write a class you create a new \textbf{data type} that can be used like \code{int} or \code{String}.
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{Idea} & \hc{Class (blueprint)} & \hc{Objects (instances)} \\
+Example       & \code{Car}: make, model, colour, speed; start(), accelerate(), brake() &
+                Toyota Camry (red, 0 km/h), Honda Civic (blue, 0 km/h), BMW X5 (black, 0 km/h) \\
+Exists        & Once, in the source code / at class-loading time & Many, created at runtime with \code{new} \\
+Holds values  & No (only declares the fields) & Yes (each object has its own copy of the fields) \\
+\end{tabularx}
+
+\subsection{General Form of a Class}
+
+The data defined in a class are its \textbf{instance variables} (fields); the code that works on that data is in its
+\textbf{methods}. Together, fields, methods and constructors are the \textbf{members} of the class.
+
+\begin{lstlisting}
+class ClassName {
+    // instance variables (state)
+    type variable1;
+    type variable2;
+
+    // constructors (initialisation)
+    ClassName(parameters) { /* ... */ }
+
+    // methods (behaviour)
+    returnType methodName(parameters) { /* ... */ }
+}
+\end{lstlisting}
+
+\subsection{A Simple Class}
+
+\begin{lstlisting}
+class Box {
+    double width;
+    double height;
+    double depth;
+}
+
+public class BoxDemo {
+    public static void main(String[] args) {
+        Box b1 = new Box();                 // create two separate objects
+        Box b2 = new Box();
+
+        b1.width = 10;  b1.height = 20;  b1.depth = 15;     // dot operator
+        b2.width = 3;   b2.height = 6;   b2.depth = 9;
+
+        double vol1 = b1.width * b1.height * b1.depth;
+        double vol2 = b2.width * b2.height * b2.depth;
+        System.out.println("Volume of b1: " + vol1);
+        System.out.println("Volume of b2: " + vol2);
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Volume of b1: 3000.0
+Volume of b2: 162.0
+\end{lstlisting}
+
+The \textbf{dot operator} (\code{object.member}) accesses a member of an object. Each object has its \emph{own copy}
+of every instance variable, so changing \code{b1.width} never affects \code{b2.width}.
+
+\begin{notebox}[File rules]
+A source file may hold several classes, but at most one \code{public} top-level class, and the file must be named after it
+(\code{BoxDemo.java}). The class containing \code{main} is only the entry point; it is not special otherwise.
+\end{notebox}
+
+% =====================================================================
+\section{Declaring Objects}
+
+Creating an object is a \textbf{two-step} process:
+
+\begin{enumerate}
+  \item \textbf{Declaration} -- a variable of the class type is declared. It is only a \emph{reference} and holds \code{null}; no object exists yet.
+  \item \textbf{Instantiation and initialisation} -- the \code{new} operator allocates memory for the object on the \textbf{heap},
+        calls the constructor, and returns a reference to the new object.
+\end{enumerate}
+
+\begin{lstlisting}
+Box mybox;                // step 1: reference variable (null)
+mybox = new Box();        // step 2: object created in the heap, reference stored
+
+Box other = new Box();    // both steps combined
+\end{lstlisting}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\small, >=Stealth]
+  \node[font=\bfseries\sffamily,ModBlue] at (0.2,3.2) {Stack};
+  \node[font=\bfseries\sffamily,ModGreen] at (6.6,3.2) {Heap};
+  \draw[ModBlue,fill=ModBlue!8] (-1.2,1.5) rectangle (1.6,2.5);
+  \node[font=\ttfamily] at (0.2,2.0) {mybox};
+  \draw[ModGreen,fill=ModGreen!6,rounded corners=3pt] (4.6,0.2) rectangle (8.6,2.9);
+  \node[font=\bfseries\ttfamily] at (6.6,2.55) {Box object};
+  \draw[ModGreen] (4.6,2.3) -- (8.6,2.3);
+  \node[font=\ttfamily] at (6.6,1.85) {width = 0.0};
+  \node[font=\ttfamily] at (6.6,1.35) {height = 0.0};
+  \node[font=\ttfamily] at (6.6,0.85) {depth = 0.0};
+  \draw[->,thick,ModBlue] (1.6,2.0) -- (4.6,2.0);
+\end{tikzpicture}
+\caption{\code{Box mybox = new Box();} -- the reference lives on the stack, the object on the heap.}
+\end{figure}
+
+\subsection{Default Values of Fields}
+
+Instance variables are automatically initialised if you do not set them. \textbf{Local variables are not}: using one before assigning it is a compile-time error.
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}l l}
+\hdr \hc{Type} & \hc{Default value} \\
+byte, short, int, long & \code{0} \\
+float, double & \code{0.0} \\
+char & \code{'\textbackslash u0000'} (the null character) \\
+boolean & \code{false} \\
+any class / array / interface type & \code{null} \\
+\end{tabularx}
+
+% =====================================================================
+\section{Assigning Object Reference Variables}
+
+Assigning one reference variable to another copies the \emph{reference}, not the object. Both variables then refer to the
+\textbf{same} object (they are \emph{aliases}).
+
+\begin{lstlisting}
+Box b1 = new Box();
+b1.width = 10;
+Box b2 = b1;               // b2 and b1 refer to the SAME object
+
+b2.width = 99;             // change through b2 ...
+System.out.println(b1.width);   // ... is visible through b1: 99.0
+
+b1 = new Box();            // b1 now refers to a NEW object; b2 still holds the old one
+b2 = null;                 // old object now has no references -> eligible for garbage collection
+\end{lstlisting}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\small, >=Stealth]
+  \draw[ModBlue,fill=ModBlue!8] (-1.0,1.9) rectangle (1.4,2.7); \node[font=\ttfamily] at (0.2,2.3) {b1};
+  \draw[ModBlue,fill=ModBlue!8] (-1.0,0.5) rectangle (1.4,1.3); \node[font=\ttfamily] at (0.2,0.9) {b2};
+  \draw[ModGreen,fill=ModGreen!6,rounded corners=3pt] (4.4,0.5) rectangle (7.6,2.7);
+  \node[font=\bfseries\ttfamily] at (6.0,2.35) {Box object};
+  \draw[ModGreen] (4.4,2.05) -- (7.6,2.05);
+  \node[font=\ttfamily] at (6.0,1.55) {width = 99.0};
+  \node[font=\ttfamily] at (6.0,0.95) {height = 0.0};
+  \draw[->,thick,ModBlue] (1.4,2.3) -- (4.4,2.3);
+  \draw[->,thick,ModBlue] (1.4,0.9) -- (4.4,1.0);
+\end{tikzpicture}
+\caption{After \code{Box b2 = b1;} -- two references, one object.}
+\end{figure}
+
+\begin{warnbox}[\code{==} compares references]
+\code{b1 == b2} is \code{true} only if both refer to the \emph{same} object. Two different objects with identical field values are
+\emph{not} \code{==}; compare contents with an \code{equals()} method (see the \code{Object} class, Section~\ref{sec:object}).
+Calling a method or reading a field through a \code{null} reference throws a \code{NullPointerException}.
+\end{warnbox}
+
+% =====================================================================
+\section{Introducing Methods}
+
+A \textbf{method} is a named block of code that performs an operation on an object's data (or on its arguments).
+Methods make code reusable and keep the logic \emph{inside} the class that owns the data.
+
+\begin{lstlisting}[style=shell]
+[access_modifier] [static] returnType methodName(parameter_list) {
+    // body
+    [return value;]
+}
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{returnType} -- the type of value handed back, or \code{void} if nothing is returned.
+  \item \textbf{parameters} -- variables that receive the \emph{arguments} passed by the caller. \emph{Parameter} = in the definition; \emph{argument} = in the call.
+  \item A non-\code{void} method \textbf{must} return a value of a compatible type on every path.
+\end{itemize}
+
+\subsection{Adding Methods to Box}
+
+\begin{lstlisting}
+class Box {
+    double width, height, depth;
+
+    double volume() {                           // no parameters, returns a value
+        return width * height * depth;
+    }
+    void setDim(double w, double h, double d) { // parameters, no return value
+        width = w;  height = h;  depth = d;
+    }
+}
+
+public class MethodDemo {
+    public static void main(String[] args) {
+        Box b = new Box();
+        b.setDim(10, 20, 15);
+        System.out.println("Volume: " + b.volume());
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Volume: 3000.0
+\end{lstlisting}
+
+\subsection{Kinds of Methods}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l >{\ttfamily\small}l Y}
+\hdr \hc{Kind} & \hc{Example} & \hc{Typical use} \\
+No parameters, no return & void showWelcome() & Print or perform a fixed action \\
+Parameters, no return    & void printSum(int a, int b) & Act on supplied data \\
+Parameters and return    & int add(int a, int b) & Compute and give back a result \\
+No parameters, returns   & double volume() & Query / derive a value from the object's state \\
+Returns an object        & Box enlarge(int f) & Factory or ``builder'' methods (Section~\ref{sec:returning}) \\
+\end{tabularx}
+
+\begin{tipbox}[Naming style]
+Method names are verbs in camelCase (\code{calculateArea}, \code{getName}); a method that returns a boolean often starts with
+\code{is}/\code{has} (\code{isEmpty}).
+\end{tipbox}
+
+% =====================================================================
+\section{Constructors}\label{sec:constructors}
+
+A \textbf{constructor} initialises an object \emph{at the moment it is created}. It is called automatically by \code{new}.
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{Feature} & \hc{Constructor} & \hc{Method} \\
+Name        & Same as the class & Any valid identifier \\
+Return type & None (not even \code{void}) & Required (\code{void} or a type) \\
+Invoked     & Automatically by \code{new} (or by \code{this(...)}/\code{super(...)}) & Explicitly by the programmer \\
+Frequency   & Once per object & Any number of times \\
+Purpose     & Initialise the object's state & Perform operations \\
+Inherited   & No & Yes \\
+\end{tabularx}
+
+\subsection{Default Constructor}
+
+If you write \emph{no} constructor, the compiler supplies a \textbf{default constructor} with no parameters (it sets fields to their default values).
+The moment you declare \emph{any} constructor yourself, the compiler no longer provides the default one.
+
+\subsection{Parameterised Constructors}
+
+\begin{lstlisting}
+class Box {
+    double width, height, depth;
+
+    Box() {                                    // explicit no-arg constructor
+        width = height = depth = 1;
+    }
+    Box(double w, double h, double d) {        // parameterised constructor
+        width = w;  height = h;  depth = d;
+    }
+    double volume() { return width * height * depth; }
+}
+
+public class ConstructorDemo {
+    public static void main(String[] args) {
+        Box unit = new Box();                  // calls Box()
+        Box big  = new Box(10, 20, 15);        // calls Box(double,double,double)
+        System.out.println(unit.volume());
+        System.out.println(big.volume());
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+1.0
+3000.0
+\end{lstlisting}
+
+\begin{warnbox}[Common mistake]
+If you declare only \code{Box(double,double,double)}, then \code{new Box()} \emph{no longer compiles}, because the default constructor is gone.
+A constructor cannot be \code{static}, \code{final} or \code{abstract}.
+\end{warnbox}
+
+\subsection{Copy Constructor}
+
+Java has no built-in copy constructor (unlike C++), but you can write one: a constructor that takes an object of the \emph{same class}.
+
+\begin{lstlisting}
+Box(Box other) {                 // copy constructor
+    this.width  = other.width;
+    this.height = other.height;
+    this.depth  = other.depth;
+}
+// Box copy = new Box(big);      // independent object with the same values
+\end{lstlisting}
+
+\begin{tipbox}[Private constructors]
+A \code{private} constructor stops code outside the class from calling \code{new}. It is used for utility classes
+(\code{Math}-style) and for the \emph{Singleton} pattern.
+\end{tipbox}
+
+% =====================================================================
+\section{The \code{this} Keyword}
+
+Inside an instance method or constructor, \code{this} is a reference to the \textbf{current object} (the one the method was called on).
+It has four common uses.
+
+\subsection{1. Distinguish Fields from Parameters}
+
+When a parameter has the same name as an instance variable, the parameter \emph{shadows} the field. \code{this.field} refers to the field.
+
+\begin{lstlisting}
+class Student {
+    int rollNo;  String name;
+
+    Student(int rollNo, String name) {
+        // rollNo = rollNo;           // WRONG: assigns the parameter to itself
+        this.rollNo = rollNo;         // field = parameter
+        this.name   = name;
+    }
+}
+\end{lstlisting}
+
+\subsection{2. Call Another Constructor (Constructor Chaining)}
+
+\code{this(...)} calls another constructor of the \emph{same} class. It must be the \textbf{first statement} of the constructor.
+
+\begin{lstlisting}
+class Time {
+    int hour, minute, second;
+
+    Time(int hour, int minute, int second) {      // master constructor
+        this.hour = hour;  this.minute = minute;  this.second = second;
+    }
+    Time(int hour, int minute) { this(hour, minute, 0); }
+    Time(int hour)             { this(hour, 0, 0); }
+
+    void display() { System.out.printf("%02d:%02d:%02d%n", hour, minute, second); }
+}
+
+public class ThisDemo {
+    public static void main(String[] args) {
+        new Time(10, 30, 45).display();
+        new Time(14, 20).display();
+        new Time(9).display();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+10:30:45
+14:20:00
+09:00:00
+\end{lstlisting}
+
+\subsection{3. Return the Current Object (Method Chaining)}
+
+\begin{lstlisting}
+class Counter {
+    private int count;
+    Counter increment() { count++; return this; }
+    Counter decrement() { count--; return this; }
+    int get()           { return count; }
+}
+// new Counter().increment().increment().decrement().increment().get()   ->  2
+\end{lstlisting}
+
+\subsection{4. Pass the Current Object as an Argument}
+
+\begin{lstlisting}
+class Data {
+    int value;
+    Data(int value) { this.value = value; }
+    void submit(Processor p) { p.process(this); }     // pass myself to another object
+}
+class Processor {
+    void process(Data d) { System.out.println("Processing data: " + d.value); }
+}
+// new Data(100).submit(new Processor());     // Processing data: 100
+\end{lstlisting}
+
+\begin{notebox}
+\code{this} cannot be used in a \code{static} context (there is no current object). Also, \code{this(...)} and \code{super(...)} cannot both
+appear in the same constructor, because each must be the first statement.
+\end{notebox}
+
+% =====================================================================
+\section{Garbage Collection}
+
+In C/C++ the programmer must free memory with \code{delete}/\code{free}. Java has no such operator: the \textbf{garbage collector (GC)}
+inside the JVM automatically reclaims the memory of objects that can no longer be used. This prevents most memory leaks and dangling pointers.
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{} & \hc{Stack memory} & \hc{Heap memory} \\
+Stores        & Method frames: local variables, parameters, references & All objects and arrays (including their fields) \\
+Lifetime      & Until the method returns & Until the object is garbage collected \\
+Managed by    & Automatically on call / return & Garbage collector \\
+Per thread?   & Yes, one stack per thread & No, shared by all threads \\
+Out of space  & \code{StackOverflowError} & \code{OutOfMemoryError} \\
+\end{tabularx}
+
+An object becomes \textbf{eligible} for collection when it is \emph{unreachable}: no live thread can reach it through any chain of references.
+
+\subsection{Ways to Make an Object Eligible}
+
+\begin{enumerate}
+  \item \textbf{Set the reference to \code{null}.}
+  \item \textbf{Reassign the reference} to another object.
+  \item \textbf{Let it go out of scope}: an object created only inside a method is unreachable once the method returns.
+  \item \textbf{Island of isolation}: objects that refer to each other but are not referenced from anywhere else are \emph{all} eligible.
+\end{enumerate}
+
+\begin{lstlisting}
+Box a = new Box();
+a = null;                         // 1. nulling
+
+Box b = new Box();
+b = new Box();                    // 2. first object is now unreachable
+
+void work() { Box t = new Box(); }   // 3. t's object is unreachable after work() returns
+
+class Node { Node next; }
+Node x = new Node(), y = new Node();
+x.next = y;  y.next = x;          // they point at each other ...
+x = null;    y = null;            // 4. ... but nobody points at them: island of isolation
+\end{lstlisting}
+
+\subsection{Requesting Collection}
+
+\code{System.gc()} (or \code{Runtime.getRuntime().gc()}) only \emph{suggests} that the JVM run the collector. The JVM may ignore it.
+Never write programs whose correctness depends on \emph{when} (or whether) an object is collected.
+
+\begin{warnbox}[Leaks are still possible]
+GC frees only \emph{unreachable} objects. A \code{static} list that keeps growing, or an unused object still referenced from a long-lived collection,
+is reachable and is never freed. Set such references to \code{null} or remove them from the collection when done.
+\end{warnbox}
+
+% =====================================================================
+\section{The \code{finalize()} Method}
+
+\code{finalize()} is a method of \code{Object} that the garbage collector may call \emph{once}, just before reclaiming an object,
+so that the object can release non-memory resources.
+
+\begin{lstlisting}
+protected void finalize() throws Throwable { /* cleanup */ }
+\end{lstlisting}
+
+\begin{lstlisting}
+class ResourceHandler {
+    private final String name;
+    private boolean open = true;
+
+    ResourceHandler(String name) { this.name = name; System.out.println(name + " opened"); }
+
+    void close() {
+        if (open) { open = false; System.out.println(name + " closed"); }
+    }
+
+    @Override
+    protected void finalize() throws Throwable {
+        try {
+            if (open) {
+                System.out.println("WARNING: " + name + " was not closed; closing in finalize()");
+                close();
+            }
+        } finally {
+            super.finalize();                       // always chain to the superclass
+        }
+    }
+}
+
+public class FinalizeDemo {
+    public static void main(String[] args) throws InterruptedException {
+        ResourceHandler r1 = new ResourceHandler("database_conn");
+        ResourceHandler r2 = new ResourceHandler("file_handle");
+        r1.close();                                 // closed properly
+        r2 = null;                                  // forgot to close r2
+        System.gc();                                // request only
+        Thread.sleep(1000);                         // give the finalizer thread time
+        System.out.println("Program ends");
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+database_conn opened
+file_handle opened
+database_conn closed
+WARNING: file_handle was not closed; closing in finalize()
+file_handle closed
+Program ends
+\end{lstlisting}
+
+\begin{warnbox}[Deprecated -- do not rely on it]
+\begin{itemize}
+  \item \code{finalize()} is \textbf{deprecated since Java 9} and \textbf{deprecated for removal since Java 18}.
+  \item It is not guaranteed to run \emph{at all} or at any particular time, so it is unsuitable for closing files, sockets or locks.
+  \item It can slow down GC and can even resurrect objects.
+\end{itemize}
+\textbf{Modern alternatives:} implement \code{AutoCloseable} and use \emph{try-with-resources} (Module~4), or use \code{java.lang.ref.Cleaner}.
+It remains in the syllabus because you must understand it for exams and legacy code.
+\end{warnbox}
+
+\begin{examtip}
+\code{finalize()} runs at most once per object, is called by the GC (not by you), and is not called when the program simply exits.
+\code{System.gc()} does not guarantee collection.
+\end{examtip}
+
+% =====================================================================
+\section{A Stack Class}
+
+A \textbf{stack} is a last-in, first-out (LIFO) structure: the last item pushed is the first one popped.
+It is the classic example of \emph{encapsulation}: the storage array and the top-of-stack index are \code{private}, so the only way to change the stack
+is through \code{push()} and \code{pop()}, which keep it consistent.
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}l Y}
+\hdr \hc{Operation} & \hc{Meaning} \\
+push(item) & Place an item on top (fails if the stack is full) \\
+pop()      & Remove and return the top item (fails if the stack is empty) \\
+peek()     & Return the top item without removing it \\
+isEmpty()  & \code{true} if there are no items \\
+isFull()   & \code{true} if no more items fit \\
+\end{tabularx}
+
+\begin{lstlisting}
+class Stack {
+    private int[] items;                    // storage (hidden)
+    private int top = -1;                   // index of the top item; -1 means empty
+
+    Stack(int capacity) { items = new int[capacity]; }
+
+    boolean isEmpty() { return top == -1; }
+    boolean isFull()  { return top == items.length - 1; }
+
+    void push(int item) {
+        if (isFull()) throw new IllegalStateException("Stack overflow");
+        items[++top] = item;                // increment, then store
+    }
+    int pop() {
+        if (isEmpty()) throw new IllegalStateException("Stack underflow");
+        return items[top--];                // read, then decrement
+    }
+    int peek() {
+        if (isEmpty()) throw new IllegalStateException("Stack is empty");
+        return items[top];
+    }
+}
+
+public class StackDemo {
+    public static void main(String[] args) {
+        Stack s1 = new Stack(5);
+        Stack s2 = new Stack(8);            // independent stack: has its own array
+
+        for (int i = 0; i < 5; i++) s1.push(i * i);
+        for (int i = 10; i < 13; i++) s2.push(i);
+
+        System.out.print("s1 popped:");
+        while (!s1.isEmpty()) System.out.print(" " + s1.pop());
+        System.out.println();
+        System.out.println("s2 top = " + s2.peek());
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+s1 popped: 16 9 4 1 0
+s2 top = 12
+\end{lstlisting}
+
+\begin{notebox}[Why \code{private}?]
+If \code{items} and \code{top} were \code{public}, any code could write \code{s1.top = 99;} and corrupt the stack.
+Keeping them private means the class alone enforces its own rules. Exceptions such as \code{IllegalStateException} are covered in Module~4;
+here they simply signal misuse instead of returning a confusing value like $-1$.
+\end{notebox}
+
+% =====================================================================
+\section{Overloading Methods}
+
+\textbf{Method overloading} means defining two or more methods with the \emph{same name but different parameter lists} in the same class.
+It is \textbf{compile-time (static) polymorphism}: the compiler chooses which method to call from the number, types and order of the arguments.
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y}
+\hdr \hc{Overloaded methods \dots} & \hc{Rule} \\
+Must differ in & Number, type or \emph{order} of parameters \\
+May differ in  & Return type, access modifier, exceptions thrown (\emph{but not by these alone}) \\
+Not enough     & Different parameter \emph{names} or a different return type only \\
+\end{tabularx}
+
+\begin{lstlisting}
+class MathOps {
+    int    add(int a, int b)              { return a + b; }
+    int    add(int a, int b, int c)       { return a + b + c; }    // different count
+    double add(double a, double b)        { return a + b; }        // different types
+    double add(int a, double b)           { return a + b; }        // different order of types
+    double add(double a, int b)           { return a + b; }
+
+    // int add(int x, int y) { return x - y; }    // ERROR: same signature
+    // double add(int a, int b) { return a; }     // ERROR: differs only in return type
+}
+\end{lstlisting}
+
+\subsection{How the Compiler Chooses}
+
+The compiler searches in this order and stops at the first phase that finds a match:
+
+\begin{enumerate}
+  \item \textbf{Exact match} (or a subtype for references).
+  \item \textbf{Widening} primitive conversion (\code{byte}\,$\to$\,\code{short}\,$\to$\,\code{int}\,$\to$\,\code{long}\,$\to$\,\code{float}\,$\to$\,\code{double}).
+  \item \textbf{Boxing/unboxing} (\code{int}\,$\leftrightarrow$\,\code{Integer}).
+  \item \textbf{Varargs} (\code{int...}).
+\end{enumerate}
+
+\begin{lstlisting}
+class Show {
+    void show(int x)    { System.out.println("int: " + x); }
+    void show(long x)   { System.out.println("long: " + x); }
+    void show(double x) { System.out.println("double: " + x); }
+    void show(Object x) { System.out.println("Object: " + x); }
+    void show(String x) { System.out.println("String: " + x); }
+}
+
+public class ResolutionDemo {
+    public static void main(String[] args) {
+        Show s = new Show();
+        byte b = 10;
+        s.show(5);                       // exact: int
+        s.show(5L);                      // exact: long
+        s.show(b);                       // byte widens to int (the closest)
+        s.show('A');                     // char widens to int  -> 65
+        s.show(2.5f);                    // float widens to double
+        s.show("hi");                    // String is more specific than Object
+        s.show(Integer.valueOf(7));      // Integer <: Object (no unboxing needed)
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+int: 5
+long: 5
+int: 10
+int: 65
+double: 2.5
+String: hi
+Object: 7
+\end{lstlisting}
+
+\begin{warnbox}[Ambiguity]
+With \code{void f(int a, double b)} and \code{void f(double a, int b)}, the call \code{f(1, 2)} fails to compile: \emph{reference to f is ambiguous}.
+\end{warnbox}
+
+\textbf{Constructors can be overloaded too} (see Section~\ref{sec:constructors-overload}); this is how a class offers several ways to build its objects.
+
+\subsection{Overloading vs Overriding}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{} & \hc{Overloading} & \hc{Overriding} \\
+Where          & Same class (or inherited methods in a subclass) & Subclass redefines a superclass method \\
+Parameters     & Must differ & Must be identical \\
+Return type    & May differ & Same or covariant \\
+Resolved       & At compile time & At run time (dynamic dispatch) \\
+Polymorphism   & Compile-time / static & Run-time / dynamic \\
+\code{@Override} & Not used & Recommended \\
+\end{tabularx}
+
+\subsection{Constructor Overloading}\label{sec:constructors-overload}
+
+\begin{lstlisting}
+class Book {
+    String title, author;  double price;  int pages;
+
+    Book()                                   { this("Unknown", "Unknown", 0.0, 0); }
+    Book(String t, String a)                 { this(t, a, 299.0, 200); }
+    Book(String t, String a, double p)       { this(t, a, p, 250); }
+    Book(String t, String a, double p, int pg) {
+        title = t;  author = a;  price = p;  pages = pg;
+    }
+}
+\end{lstlisting}
+
+Each shorter constructor delegates to the full one with \code{this(...)}, so the real initialisation logic exists in \emph{one} place.
+
+% =====================================================================
+\section{Using Objects as Parameters}
+
+Objects can be passed to methods exactly like primitives. This is how an object is compared with another, or how one object is modified by another.
+
+\begin{lstlisting}
+class Point {
+    int x, y;
+    Point(int x, int y) { this.x = x;  this.y = y; }
+
+    boolean equalTo(Point o) { return x == o.x && y == o.y; }   // compare two objects
+    double distanceTo(Point o) {
+        int dx = x - o.x, dy = y - o.y;
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+    void translate(int dx, int dy) { x += dx;  y += dy; }        // modifies this object
+    public String toString() { return "(" + x + ", " + y + ")"; }
+}
+
+public class ObjectParamDemo {
+    public static void main(String[] args) {
+        Point p1 = new Point(0, 0), p2 = new Point(3, 4), p3 = new Point(3, 4);
+        System.out.println("Distance: " + p1.distanceTo(p2));
+        System.out.println("p2.equalTo(p3): " + p2.equalTo(p3));
+        System.out.println("p2 == p3: " + (p2 == p3));
+        p1.translate(5, 5);
+        System.out.println("p1 after translate: " + p1);
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Distance: 5.0
+p2.equalTo(p3): true
+p2 == p3: false
+p1 after translate: (5, 5)
+\end{lstlisting}
+
+\textbf{Constructors also take objects}: the copy constructor \code{Box(Box other)} from Section~\ref{sec:constructors} is the most common case.
+
+% =====================================================================
+\section{A Closer Look at Argument Passing}
+
+\begin{examtip}[Java is \emph{always} call by value]
+Java never passes a variable itself, only a \emph{copy of its value}.
+For a primitive the copy is the number itself. For an object variable the value is a \textbf{reference}, so the callee gets a \emph{copy of the reference}.
+\end{examtip}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{Argument} & \hc{What is copied} & \hc{Effect inside the method} \\
+Primitive & The value & Changes to the parameter do \emph{not} affect the caller's variable. \\
+Object / array & The reference (an address) & Changing the \emph{object's state} \textbf{is} visible to the caller (same object). \\
+Object / array & The reference & \emph{Reassigning} the parameter (\code{p = new ...}) does \emph{not} affect the caller's reference. \\
+\end{tabularx}
+
+\begin{lstlisting}
+// uses the Point class (with toString) from the previous section
+public class ArgumentPassingDemo {
+    static void changePrimitive(int n)  { n = n + 10; }                 // local copy only
+    static void changeObject(Point p)   { p.x = 100;  p.y = 200; }      // changes shared object
+    static void reassign(Point p)       { p = new Point(999, 999); }    // rebinds local copy
+    static void swap(Point a, Point b)  { Point t = a;  a = b;  b = t; }   // no effect on caller
+    static void doubleAll(int[] arr)    { for (int i = 0; i < arr.length; i++) arr[i] *= 2; }
+
+    public static void main(String[] args) {
+        int num = 5;
+        changePrimitive(num);
+        System.out.println("num after changePrimitive: " + num);
+
+        Point p = new Point(10, 20);
+        changeObject(p);
+        System.out.println("p after changeObject: " + p);
+
+        Point q = new Point(1, 2);
+        reassign(q);
+        System.out.println("q after reassign: " + q);
+
+        Point a = new Point(1, 1), b = new Point(2, 2);
+        swap(a, b);
+        System.out.println("after swap: a = " + a + ", b = " + b);
+
+        int[] data = {1, 2, 3};
+        doubleAll(data);
+        System.out.println("data after doubleAll: " + java.util.Arrays.toString(data));
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+num after changePrimitive: 5
+p after changeObject: (100, 200)
+q after reassign: (1, 2)
+after swap: a = (1, 1), b = (2, 2)
+data after doubleAll: [2, 4, 6]
+\end{lstlisting}
+
+\begin{lstlisting}[style=work]
+changeObject(p)                          reassign(q)
+
+ caller: p --+                            caller: q ----> [ (1,2) ]
+             +--> [ (10,20) ]
+ callee: p --+                            callee: q' ---> [ (999,999) ]
+
+ both copies reach ONE object             q' is rebound to a NEW object;
+ -> the change is visible                 the caller's q is untouched
+\end{lstlisting}
+
+\begin{tipbox}[Immutable arguments]
+\code{String}, \code{Integer} and the other wrapper classes are \emph{immutable}: a method cannot change them through its parameter,
+so they behave like primitives when passed.
+\end{tipbox}
+
+% =====================================================================
+\section{Returning Objects}\label{sec:returning}
+
+A method may return any type, including a class type. It may return a \emph{new} object, an \emph{existing} object, or \code{this}.
+
+\begin{lstlisting}
+class Test {
+    int a;
+    Test(int i) { a = i; }
+
+    Test incrByTen() {                  // returns a NEW object
+        return new Test(a + 10);
+    }
+}
+
+public class ReturnDemo {
+    public static void main(String[] args) {
+        Test ob1 = new Test(2);
+        Test ob2 = ob1.incrByTen();
+        System.out.println("ob1.a: " + ob1.a);
+        System.out.println("ob2.a: " + ob2.a);
+        ob2 = ob2.incrByTen();
+        System.out.println("ob2.a after second increase: " + ob2.a);
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+ob1.a: 2
+ob2.a: 12
+ob2.a after second increase: 22
+\end{lstlisting}
+
+\begin{itemize}
+  \item Returning \code{this} enables \textbf{method chaining} (\code{counter.increment().increment()}).
+  \item A method can return an \textbf{array}: \code{int[] range(int n)}.
+  \item Return \code{null} only when ``no object'' is a meaningful answer, and document it; callers must check before using the result.
+  \item Returning a reference to a \emph{private mutable field} lets callers change it behind the class's back. Return a copy instead (a \textbf{defensive copy}).
+\end{itemize}
+
+% =====================================================================
+\section{Recursion}
+
+\textbf{Recursion} is a technique in which a method calls \emph{itself}. Every correct recursive method has:
+
+\begin{itemize}
+  \item a \textbf{base case}: a condition that stops the recursion without another call, and
+  \item a \textbf{recursive case}: a call to itself on a \emph{smaller} version of the problem that moves towards the base case.
+\end{itemize}
+
+Each call gets its own stack frame holding its own parameters and local variables.
+
+\begin{lstlisting}
+public class RecursionDemo {
+    static long factorial(int n) {                      // n! = n * (n-1)!
+        if (n <= 1) return 1;                           // base case
+        return n * factorial(n - 1);                    // recursive case
+    }
+    static int fibonacci(int n) {                       // 0 1 1 2 3 5 8 13 ...
+        if (n <= 1) return n;
+        return fibonacci(n - 1) + fibonacci(n - 2);
+    }
+    static int sumOfDigits(int n) {
+        if (n == 0) return 0;
+        return (n % 10) + sumOfDigits(n / 10);
+    }
+    static int power(int base, int exp) {
+        if (exp == 0) return 1;
+        return base * power(base, exp - 1);
+    }
+    static boolean isPalindrome(String s, int lo, int hi) {
+        if (lo >= hi) return true;
+        if (s.charAt(lo) != s.charAt(hi)) return false;
+        return isPalindrome(s, lo + 1, hi - 1);
+    }
+    static void hanoi(int n, char from, char to, char via) {   // Tower of Hanoi
+        if (n == 1) { System.out.println("Move disk 1 from " + from + " to " + to); return; }
+        hanoi(n - 1, from, via, to);
+        System.out.println("Move disk " + n + " from " + from + " to " + to);
+        hanoi(n - 1, via, to, from);
+    }
+
+    public static void main(String[] args) {
+        System.out.println("5! = " + factorial(5));
+        System.out.println("fib(10) = " + fibonacci(10));
+        System.out.println("sumOfDigits(1234) = " + sumOfDigits(1234));
+        System.out.println("2^8 = " + power(2, 8));
+        System.out.println("radar: " + isPalindrome("radar", 0, 4));
+        System.out.println("hello: " + isPalindrome("hello", 0, 4));
+        hanoi(3, 'A', 'C', 'B');
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+5! = 120
+fib(10) = 55
+sumOfDigits(1234) = 10
+2^8 = 256
+radar: true
+hello: false
+Move disk 1 from A to C
+Move disk 2 from A to B
+Move disk 1 from C to B
+Move disk 3 from A to C
+Move disk 1 from B to A
+Move disk 2 from B to C
+Move disk 1 from A to C
+\end{lstlisting}
+
+\subsection{Tracing the Call Stack}
+
+\begin{lstlisting}[style=work]
+factorial(4)
+ -> 4 * factorial(3)
+          -> 3 * factorial(2)
+                   -> 2 * factorial(1)
+                            -> 1                  (base case reached)
+                   <- 2 * 1 = 2
+          <- 3 * 2 = 6
+ <- 4 * 6 = 24
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{} & \hc{Recursion} & \hc{Iteration} \\
+Code        & Short, close to the mathematical definition & Often longer but straightforward \\
+Memory      & One stack frame per call & Constant extra memory \\
+Speed       & Call overhead; naive \code{fibonacci} is exponential $O(2^n)$ & Usually faster \\
+Failure     & \code{StackOverflowError} if too deep or the base case is missing & Infinite loop if the condition never fails \\
+Best for    & Trees, graphs, divide and conquer, backtracking & Simple counting and traversal \\
+\end{tabularx}
+
+\begin{warnbox}[Pitfalls]
+\begin{itemize}
+  \item A missing or unreachable base case causes \code{StackOverflowError}.
+  \item \code{factorial} with \code{int} overflows at $13!$; use \code{long} (to $20!$) or \code{BigInteger}.
+  \item The naive \code{fibonacci} recomputes the same values many times; use iteration or \emph{memoisation} for large \code{n}.
+  \item Tower of Hanoi with $n$ disks needs $2^n-1$ moves (7 for 3 disks).
+\end{itemize}
+\end{warnbox}
+
+% =====================================================================
+\section{Introducing Access Control}
+
+\textbf{Encapsulation} is linked to \textbf{access control}: a class decides which of its members other code may see or change.
+Java has four \emph{access levels}, set with an \textbf{access modifier} (the fourth, \emph{default}, is what you get by writing no modifier).
+
+\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}l Y}
+\hdr \hc{Modifier} & \hc{Visible to} \\
+private          & Only the declaring class \\
+(default)        & Classes in the \emph{same package} (``package-private'') \\
+protected        & Same package, plus \emph{subclasses} in any package \\
+public           & Everywhere \\
+\end{tabularx}
+
+\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}l c c c c}
+\hdr \hc{Modifier} & \hc{Same class} & \hc{Same package} & \hc{Subclass (other pkg)} & \hc{World} \\
+private     & $\checkmark$ & $\times$     & $\times$     & $\times$ \\
+(default)   & $\checkmark$ & $\checkmark$ & $\times$     & $\times$ \\
+protected   & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\times$ \\
+public      & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ \\
+\end{tabularx}
+
+\begin{lstlisting}
+// File: com/example/access/AccessDemo.java
+package com.example.access;
+
+public class AccessDemo {
+    private   int privateVar   = 1;     // this class only
+              int defaultVar   = 2;     // same package
+    protected int protectedVar = 3;     // same package + subclasses
+    public    int publicVar    = 4;     // everywhere
+}
+
+// ---------- another file in the same package ----------
+class SamePackage {
+    void test(AccessDemo o) {
+        // o.privateVar;                // ERROR: private
+        int a = o.defaultVar;           // OK
+        int b = o.protectedVar;         // OK
+        int c = o.publicVar;            // OK
+    }
+}
+
+// ---------- File: com/example/other/Sub.java (a DIFFERENT package) ----------
+package com.example.other;
+import com.example.access.AccessDemo;
+
+class Sub extends AccessDemo {
+    void test() {
+        // privateVar; defaultVar;      // ERROR: not visible here
+        int b = protectedVar;           // OK: inherited, accessed through this subclass
+        int c = publicVar;              // OK
+    }
+}
+\end{lstlisting}
+
+\begin{notebox}
+A top-level class can only be \code{public} or package-private. \code{private} and \code{protected} apply to \emph{members} (and nested classes).
+Outside the package, a \code{protected} member can be used only through a reference of the \emph{subclass} type (or via \code{this}), not through a plain superclass reference.
+\end{notebox}
+
+\subsection{Encapsulation in Practice}
+
+Make fields \code{private} and expose controlled access through \textbf{getters} and \textbf{setters}. The setter can validate input.
+
+\begin{lstlisting}
+class BankAccount {
+    private double balance;                      // hidden state
+
+    public double getBalance() { return balance; }
+
+    public void deposit(double amount) {
+        if (amount <= 0) throw new IllegalArgumentException("Amount must be positive");
+        balance += amount;
+    }
+    public boolean withdraw(double amount) {
+        if (amount <= 0 || amount > balance) return false;   // rule enforced in ONE place
+        balance -= amount;
+        return true;
+    }
+}
+\end{lstlisting}
+
+\begin{tipbox}[Best practice]
+Start with the \emph{most restrictive} access level that works: \code{private} for fields and helper methods, \code{public} for the intended API,
+\code{protected} for members meant to be overridden or reused by subclasses.
+\end{tipbox}
+
+% =====================================================================
+\section{Understanding \code{static}}
+
+A \code{static} member belongs to the \textbf{class itself}, not to any particular object. It exists even if no object has been created.
+
+\subsection{Static Variables (Class Variables)}
+
+One copy is shared by \emph{all} objects of the class. They are accessed with the class name (\code{ClassName.variable}).
+
+\begin{lstlisting}
+class Employee {
+    static String company = "ABC Corporation";     // shared by every Employee
+    static int    count   = 0;                     // shared counter
+
+    int id;  String name;                          // per-object (instance) variables
+
+    Employee(int id, String name) { this.id = id;  this.name = name;  count++; }
+
+    void display() { System.out.println(id + " " + name + " (" + company + ")"); }
+    static void showCount() { System.out.println("Total employees: " + count); }
+}
+
+public class StaticVariableDemo {
+    public static void main(String[] args) {
+        System.out.println("Before any object: " + Employee.count);
+        Employee e1 = new Employee(101, "Alice");
+        Employee e2 = new Employee(102, "Bob");
+        Employee.showCount();
+
+        Employee.company = "XYZ Technologies";     // one change affects all objects
+        e1.display();
+        e2.display();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Before any object: 0
+Total employees: 2
+101 Alice (XYZ Technologies)
+102 Bob (XYZ Technologies)
+\end{lstlisting}
+
+\subsection{Static Methods}
+
+\begin{itemize}
+  \item Called with the class name, \emph{without} creating an object: \code{Math.sqrt(16)}, \code{Employee.showCount()}.
+  \item May directly use only other \textbf{static} members. They \textbf{cannot} use instance variables, instance methods, \code{this} or \code{super} (there is no current object).
+  \item Cannot be overridden (a subclass method with the same signature \emph{hides} it).
+  \item \code{main} is static so the JVM can start the program without creating an object.
+\end{itemize}
+
+\begin{lstlisting}
+class MathHelper {
+    static int max(int a, int b) { return (a > b) ? a : b; }
+    static double average(int[] arr) {
+        int sum = 0;
+        for (int n : arr) sum += n;
+        return (double) sum / arr.length;
+    }
+    void hello() { System.out.println("instance method"); }
+}
+// MathHelper.max(10, 20);              // OK: no object needed
+// MathHelper.hello();                  // ERROR: non-static method needs an object
+// new MathHelper().hello();            // OK
+\end{lstlisting}
+
+\subsection{Static and Instance Initialiser Blocks}
+
+\begin{itemize}
+  \item A \textbf{static block} runs \emph{once}, when the class is first loaded; use it for complex static initialisation.
+  \item An \textbf{instance block} \code{\{ \dots \}} runs \emph{every time an object is created}, before the constructor body.
+\end{itemize}
+
+\begin{lstlisting}
+class Config {
+    static String url;
+    static { System.out.println("1. static block (once)");  url = "jdbc:mysql://localhost/db"; }
+    {        System.out.println("2. instance block"); }
+    Config() { System.out.println("3. constructor"); }
+}
+
+public class InitOrderDemo {
+    public static void main(String[] args) {
+        System.out.println("main starts");
+        new Config();
+        System.out.println("--");
+        new Config();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+main starts
+1. static block (once)
+2. instance block
+3. constructor
+--
+2. instance block
+3. constructor
+\end{lstlisting}
+
+\subsection{Static Nested Classes}
+
+A class declared \code{static} inside another class is a \textbf{static nested class}. It does not need an instance of the outer class
+and can access only the outer class's static members: \code{Outer.Nested n = new Outer.Nested();}.
+
+\subsection{Static vs Non-static}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{} & \hc{static member} & \hc{instance (non-static) member} \\
+Belongs to        & The class & Each object \\
+Copies            & One, shared & One per object \\
+Accessed via      & \code{ClassName.member} & \code{objectRef.member} \\
+Can use           & Only static members directly & Static and instance members \\
+Created / loaded  & When the class is loaded & When the object is created with \code{new} \\
+Has \code{this}   & No & Yes \\
+\end{tabularx}
+
+% =====================================================================
+\section{Introducing \code{final}}
+
+The \code{final} keyword means ``cannot be changed after it is set''. It can be applied to variables, methods and classes.
+
+\subsection{Final Variables (Constants)}
+
+\begin{itemize}
+  \item Must be assigned \emph{exactly once}: at declaration, or (a \textbf{blank final}) in the constructor / initialiser block.
+  \item Convention: constants are written in \code{UPPER\_SNAKE\_CASE}; shared constants are \code{static final}.
+  \item A \code{final} \emph{reference} cannot point to a different object, but the object it points to \emph{can still change}.
+\end{itemize}
+
+\begin{lstlisting}
+class Circle {
+    static final double PI = 3.14159265;     // class constant
+    final int id;                            // blank final: set once in the constructor
+    private final double radius;
+
+    Circle(int id, double radius) { this.id = id;  this.radius = radius; }
+    double area() { return PI * radius * radius; }
+    // void reset() { radius = 0; }          // ERROR: cannot assign a value to a final variable
+}
+
+public class FinalDemo {
+    public static void main(String[] args) {
+        final int[] data = {1, 2, 3};
+        data[0] = 99;                        // OK: the array's CONTENT can change
+        // data = new int[5];                // ERROR: the REFERENCE cannot change
+        final int LIMIT = 50;                // final local variable
+        // LIMIT = 60;                       // ERROR
+        System.out.println(data[0] + " " + LIMIT);
+    }
+}
+\end{lstlisting}
+
+A \code{final} \emph{parameter} cannot be reassigned inside the method.
+
+\subsection{Final Methods and Classes (Preview)}
+
+\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}l Y}
+\hdr \hc{Use} & \hc{Effect} \\
+final variable & Value cannot change once assigned \\
+final method   & Cannot be \emph{overridden} in a subclass \\
+final class    & Cannot be \emph{extended} (no subclasses) \\
+\end{tabularx}
+
+These two uses are explained in Section~\ref{sec:finalinh}.
+
+% =====================================================================
+\section{Arrays Revisited}
+
+In Java, an array is an \textbf{object}: it lives on the heap, has a public final field \code{length}, and a variable of array type is a \emph{reference}.
+Its elements get default values (\code{0}, \code{false}, \code{null}).
+
+\begin{lstlisting}
+int[] a = new int[5];                 // five zeros
+int[] b = {10, 20, 30};               // initialiser list
+int n = b.length;                     // length is a field, not a method (String uses length())
+int[] c = b;                          // alias: same array
+int[] d = b.clone();                  // independent copy (shallow)
+\end{lstlisting}
+
+\subsection{Arrays of Objects}
+
+Creating the array creates only the \emph{references}; every element is \code{null} until you assign an object to it.
+Using an element too early gives a \code{NullPointerException}.
+
+\begin{lstlisting}[style=work]
+Student[] list = new Student[3];
+
+list --> [ null | null | null ]          // no Student objects yet
+
+list[0] = new Student(...);
+
+list --> [  ref | null | null ]
+           |
+           +--> Student object
+\end{lstlisting}
+
+\begin{lstlisting}
+class Student {
+    int rollNo;  String name;  double marks;
+    Student(int rollNo, String name, double marks) {
+        this.rollNo = rollNo;  this.name = name;  this.marks = marks;
+    }
+    void display() {
+        System.out.printf("Roll: %d | Name: %-8s | Marks: %.1f%n", rollNo, name, marks);
+    }
+}
+
+public class ObjectArrayDemo {
+    public static void main(String[] args) {
+        Student[] list = new Student[4];
+        list[0] = new Student(101, "Alice", 85.5);
+        list[1] = new Student(102, "Bob", 78.0);
+        list[2] = new Student(103, "Charlie", 92.5);           // list[3] is still null
+
+        Student[] more = { new Student(201, "Frank", 82.0), new Student(202, "Grace", 91.0) };
+
+        Student top = list[0];
+        for (Student s : list) {
+            if (s == null) continue;                           // guard against null
+            s.display();
+            if (s.marks > top.marks) top = s;
+        }
+        System.out.println("Top scorer: " + top.name);
+        more[1].display();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Roll: 101 | Name: Alice    | Marks: 85.5
+Roll: 102 | Name: Bob      | Marks: 78.0
+Roll: 103 | Name: Charlie  | Marks: 92.5
+Top scorer: Charlie
+Roll: 202 | Name: Grace    | Marks: 91.0
+\end{lstlisting}
+
+\subsection{Multidimensional and Jagged Arrays}
+
+A 2-D array is an \emph{array of arrays}, so the rows may have different lengths (\textbf{jagged} array).
+
+\begin{lstlisting}
+int[][] grid = { {1, 2, 3}, {4, 5, 6}, {7, 8, 9} };      // rectangular
+int[][] jag  = new int[3][];                              // only the row array exists
+jag[0] = new int[]{1};
+jag[1] = new int[]{2, 3};
+jag[2] = new int[]{4, 5, 6};
+
+for (int[] row : jag) {                                   // for-each over rows
+    for (int v : row) System.out.print(v + " ");
+    System.out.println();
+}
+// grid.length = 3 (rows),  grid[0].length = 3 (columns),  jag[2].length = 3
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+1 
+2 3 
+4 5 6 
+\end{lstlisting}
+
+\subsection{Passing and Returning Arrays; Varargs}
+
+Arrays are passed like any object: the method receives a copy of the reference, so it \emph{can} change the elements (see Section on argument passing).
+A \textbf{varargs} parameter (\code{type...}) lets a method accept any number of arguments; it is received as an array and must be the \emph{last} parameter.
+
+\begin{lstlisting}
+static int[] squares(int n) {                       // returns an array
+    int[] r = new int[n];
+    for (int i = 0; i < n; i++) r[i] = i * i;
+    return r;
+}
+static int sum(int... nums) {                       // varargs
+    int total = 0;
+    for (int x : nums) total += x;
+    return total;
+}
+// sum() = 0;  sum(5) = 5;  sum(1, 2, 3) = 6;  sum(new int[]{4, 5}) = 9
+\end{lstlisting}
+
+\subsection{Useful \code{java.util.Arrays} Methods}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily\small}l Y}
+\hdr \hc{Method} & \hc{Purpose} \\
+Arrays.toString(a)             & Readable text such as \code{[1, 2, 3]} \\
+Arrays.deepToString(a2)        & Same for multidimensional arrays \\
+Arrays.sort(a)                 & Sort ascending (in place) \\
+Arrays.binarySearch(a, key)    & Search a \emph{sorted} array; returns index (or negative if absent) \\
+Arrays.fill(a, v)              & Set every element to \code{v} \\
+Arrays.copyOf(a, n)            & Copy, truncating or padding to length \code{n} \\
+Arrays.copyOfRange(a, from, to)& Copy a slice (\code{to} exclusive) \\
+Arrays.equals(a, b)            & Compare contents (\code{a == b} compares references) \\
+Arrays.deepEquals(a, b)        & Compare nested arrays by content \\
+System.arraycopy(src, i, dst, j, n) & Fast copy of \code{n} elements between arrays \\
+\end{tabularx}
+
+\begin{warnbox}[Common mistakes]
+\begin{itemize}
+  \item \code{b = a} does \emph{not} copy an array; it creates an alias. Use \code{clone()} or \code{Arrays.copyOf}.
+  \item Valid indexes run from $0$ to \code{length - 1}; anything else throws \code{ArrayIndexOutOfBoundsException}.
+  \item \code{new Student[5]} does not create five students, only five \code{null} references.
+  \item \code{clone()} of an object array is \emph{shallow}: the elements are shared, not duplicated.
+\end{itemize}
+\end{warnbox}
+
+% =====================================================================
+\section{Inheritance}
+
+\textbf{Inheritance} lets a new class (the \textbf{subclass}, also called child or derived class) acquire the fields and methods of an existing class
+(the \textbf{superclass}, also called parent or base class). The subclass then adds or changes only what is different.
+Inheritance models an \textbf{is-a} relationship: a \code{Dog} \emph{is an} \code{Animal}.
+
+\begin{lstlisting}
+class SubClass extends SuperClass {
+    // new fields and methods; may also override inherited methods
+}
+\end{lstlisting}
+
+\begin{itemize}
+  \item A class can have \textbf{only one direct superclass} (\emph{single inheritance of classes}). Multiple inheritance of \emph{type} is done with interfaces (Module~3).
+  \item Every class without an explicit \code{extends} clause extends \code{java.lang.Object}.
+  \item \textbf{Benefits:} code reuse, a natural hierarchy, and polymorphism.
+\end{itemize}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{Type} & \hc{Meaning} & \hc{Supported with classes?} \\
+Single       & One subclass extends one superclass & Yes \\
+Multilevel   & A chain: C extends B, B extends A & Yes \\
+Hierarchical & Several subclasses extend one superclass & Yes \\
+Multiple     & One class extends two or more classes & \textbf{No} (use interfaces) \\
+\end{tabularx}
+
+\subsection{A Simple Example}
+
+\begin{lstlisting}
+class Box {
+    double width, height, depth;
+    Box(double w, double h, double d) { width = w;  height = h;  depth = d; }
+    double volume() { return width * height * depth; }
+}
+
+class BoxWeight extends Box {                  // BoxWeight IS-A Box
+    double weight;                             // the only new member
+    BoxWeight(double w, double h, double d, double m) {
+        super(w, h, d);                        // initialise the Box part
+        weight = m;
+    }
+}
+
+public class InheritanceDemo {
+    public static void main(String[] args) {
+        BoxWeight bw = new BoxWeight(3, 4, 5, 34.3);
+        System.out.println("Volume: " + bw.volume());     // inherited method
+        System.out.println("Weight: " + bw.weight);
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Volume: 60.0
+Weight: 34.3
+\end{lstlisting}
+
+\subsection{What Is (Not) Inherited}
+
+\begin{itemize}
+  \item All \code{public} and \code{protected} members, and package-private members if the subclass is in the same package.
+  \item \code{private} members are part of the object but are \textbf{not accessible} by name in the subclass; use inherited getters/setters.
+  \item \textbf{Constructors are not inherited}; each class declares its own and calls the superclass constructor with \code{super(...)}.
+\end{itemize}
+
+\subsection{A Superclass Reference Can Hold a Subclass Object}
+
+\begin{lstlisting}
+Box b = new BoxWeight(3, 4, 5, 34.3);      // allowed: upcasting
+b.volume();                                // OK: declared in Box
+// b.weight;                               // ERROR: the reference type Box has no 'weight'
+\end{lstlisting}
+
+The \emph{reference type} decides which members you can access; the \emph{actual object} decides which overridden version runs (Section~\ref{sec:dispatch}).
+
+% =====================================================================
+\section{Using \code{super}}
+
+\code{super} refers to the \textbf{superclass part} of the current object. It has three uses.
+
+\subsection{1. Call a Superclass Constructor: \code{super(args)}}
+
+\begin{itemize}
+  \item Must be the \textbf{first statement} in the subclass constructor.
+  \item If you omit it, the compiler inserts \code{super();} automatically. If the superclass has \emph{no no-argument constructor}, this is a compile-time error, so you must call \code{super(...)} yourself.
+\end{itemize}
+
+\subsection{2. Access a Hidden Superclass Member: \code{super.field}}
+
+\begin{lstlisting}
+class A { int i; }
+
+class B extends A {
+    int i;                                       // hides A's i
+    B(int a, int b) { super.i = a;  i = b; }
+    void show() {
+        System.out.println("i in superclass: " + super.i);
+        System.out.println("i in subclass:   " + i);
+    }
+}
+// new B(1, 2).show();
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+i in superclass: 1
+i in subclass:   2
+\end{lstlisting}
+
+\subsection{3. Call an Overridden Superclass Method: \code{super.method()}}
+
+\begin{lstlisting}
+class Vehicle {
+    void start() { System.out.println("Vehicle: engine on"); }
+}
+class Car extends Vehicle {
+    @Override
+    void start() {
+        super.start();                           // reuse the parent's behaviour ...
+        System.out.println("Car: ready to drive");   // ... then extend it
+    }
+}
+// new Car().start();
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Vehicle: engine on
+Car: ready to drive
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}l Y}
+\hdr \hc{Keyword} & \hc{Refers to} \\
+this  & The current object (this class's members); \code{this(...)} calls another constructor of this class \\
+super & The superclass part of the current object; \code{super(...)} calls a superclass constructor \\
+\end{tabularx}
+
+% =====================================================================
+\section{Creating a Multilevel Hierarchy}
+
+A subclass can itself be extended, creating a chain of any depth. A class inherits from \emph{all} its ancestors.
+
+\tikzset{cls/.style={draw=ModBlue,fill=ModBlue!8,rounded corners=2pt,minimum width=26mm,minimum height=7mm,font=\small\ttfamily},
+         inh/.style={-{Triangle[open,length=3mm,width=3mm]},thick,ModBlue}}
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+  \node[cls] (b)  at (0,3)   {Box};
+  \node[cls] (bw) at (0,1.5) {BoxWeight};
+  \node[cls] (sh) at (0,0)   {Shipment};
+  \draw[inh] (bw) -- (b);
+  \draw[inh] (sh) -- (bw);
+  \node[cls] (s)  at (8.0,3) {Shape};
+  \node[cls] (r)  at (5.0,0) {Rectangle};
+  \node[cls] (c)  at (8.0,0) {Circle};
+  \node[cls] (t)  at (11.0,0) {Triangle};
+  \draw[inh] (r.north) -- (s.south west);
+  \draw[inh] (c.north) -- (s.south);
+  \draw[inh] (t.north) -- (s.south east);
+  \node[font=\small\bfseries\sffamily,ModGreen] at (0,-1.0) {Multilevel};
+  \node[font=\small\bfseries\sffamily,ModGreen] at (8.0,-1.0) {Hierarchical};
+\end{tikzpicture}
+\caption{Inheritance diagrams (the arrow points from the subclass to its superclass).}
+\end{figure}
+
+\begin{lstlisting}
+class Box {
+    double width, height, depth;
+    Box(double w, double h, double d) { width = w;  height = h;  depth = d; }
+    double volume() { return width * height * depth; }
+}
+class BoxWeight extends Box {
+    double weight;
+    BoxWeight(double w, double h, double d, double m) { super(w, h, d);  weight = m; }
+}
+class Shipment extends BoxWeight {
+    double cost;
+    Shipment(double w, double h, double d, double m, double c) {
+        super(w, h, d, m);                       // goes up ONE level; BoxWeight calls Box
+        cost = c;
+    }
+}
+
+public class MultilevelDemo {
+    public static void main(String[] args) {
+        Shipment s = new Shipment(3, 4, 5, 34.3, 3.41);
+        System.out.println("Volume: " + s.volume());     // from Box
+        System.out.println("Weight: " + s.weight);       // from BoxWeight
+        System.out.println("Cost:   " + s.cost);         // own member
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Volume: 60.0
+Weight: 34.3
+Cost:   3.41
+\end{lstlisting}
+
+\code{super(...)} always refers to the \emph{immediate} superclass; each level in turn calls the one above it.
+
+% =====================================================================
+\section{When Constructors Are Called}
+
+In a class hierarchy, constructors run in order of derivation: \textbf{from the topmost superclass down to the subclass}.
+A superclass must be fully initialised before the subclass adds to it. This is true whether or not you write \code{super(...)} explicitly.
+
+\begin{lstlisting}
+class A { A() { System.out.println("Inside A's constructor."); } }
+class B extends A { B() { System.out.println("Inside B's constructor."); } }
+class C extends B { C() { System.out.println("Inside C's constructor."); } }
+
+public class CallOrder {
+    public static void main(String[] args) { new C(); }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Inside A's constructor.
+Inside B's constructor.
+Inside C's constructor.
+\end{lstlisting}
+
+\subsection{Full Initialisation Order}
+
+When the first object of a subclass is created, Java performs these steps:
+
+\begin{enumerate}
+  \item Load the superclass, then the subclass: run \textbf{static blocks} and static initialisers, superclass first.
+  \item Run the superclass \textbf{instance initialisers and constructor body}.
+  \item Run the subclass \textbf{instance initialisers and constructor body}.
+\end{enumerate}
+
+\begin{lstlisting}
+class Parent {
+    static { System.out.println("1. Parent static block"); }
+    {        System.out.println("3. Parent instance block"); }
+    Parent() { System.out.println("4. Parent constructor"); }
+}
+class Child extends Parent {
+    static { System.out.println("2. Child static block"); }
+    {        System.out.println("5. Child instance block"); }
+    Child() { System.out.println("6. Child constructor"); }
+}
+
+public class InitOrder {
+    public static void main(String[] args) { new Child(); }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+1. Parent static block
+2. Child static block
+3. Parent instance block
+4. Parent constructor
+5. Child instance block
+6. Child constructor
+\end{lstlisting}
+
+\begin{warnbox}[Never call an overridable method from a constructor]
+The superclass constructor runs \emph{before} the subclass's fields are initialised, so an overridden method called from it sees default values
+(\code{null}, \code{0}, \code{false}).
+\end{warnbox}
+
+\begin{lstlisting}
+class Base {
+    Base() { init(); }
+    void init() { System.out.println("Base.init"); }
+}
+class Derived extends Base {
+    String name = "Derived";
+    @Override void init() { System.out.println("Derived.init: name = " + name); }
+}
+// new Derived();   prints:   Derived.init: name = null
+\end{lstlisting}
+
+% =====================================================================
+\section{Method Overriding}
+
+When a subclass defines a method with the \textbf{same name, same parameter list and a compatible return type} as one in its superclass,
+the subclass method \textbf{overrides} the superclass method. Overriding lets a subclass supply its own specific behaviour.
+
+\begin{lstlisting}
+class Animal {
+    void sound() { System.out.println("Animal makes a sound"); }
+}
+class Dog extends Animal {
+    @Override void sound() { System.out.println("Dog barks"); }
+}
+class Cat extends Animal {
+    @Override void sound() { System.out.println("Cat meows"); }
+}
+\end{lstlisting}
+
+\subsection{Rules of Overriding}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y}
+\hdr \hc{Aspect} & \hc{Rule} \\
+Signature        & Same name and same parameter types (otherwise it is \emph{overloading}, not overriding) \\
+Return type      & Same, or a \textbf{covariant} type (a subclass of the original return type) \\
+Access           & Must be the \emph{same or more accessible} (\code{protected} may become \code{public}, never \code{private}) \\
+Exceptions       & May throw fewer or narrower \emph{checked} exceptions, never broader ones \\
+Not overridable  & \code{private} methods (not visible), \code{static} methods (they are \emph{hidden}), \code{final} methods \\
+Constructors     & Never overridden (not inherited) \\
+\code{@Override} & Optional but strongly recommended: the compiler reports an error if nothing is actually overridden \\
+\end{tabularx}
+
+\begin{lstlisting}
+class Animal {
+    Animal reproduce() { return new Animal(); }
+}
+class Dog extends Animal {
+    @Override Dog reproduce() { return new Dog(); }   // covariant return type
+    // @Override private Dog reproduce() { ... }      // ERROR: weaker access
+}
+\end{lstlisting}
+
+\subsection{Overriding vs Hiding}
+
+Only \emph{instance methods} are overridden. \textbf{Fields} and \textbf{static methods} are \emph{hidden}: which one is used depends on the \emph{reference type}, not the object.
+
+\begin{lstlisting}
+class P {
+    String name = "P.field";
+    static String who() { return "P.static"; }
+    String me()         { return "P.me"; }
+}
+class Q extends P {
+    String name = "Q.field";
+    static String who() { return "Q.static"; }
+    String me()         { return "Q.me"; }
+}
+
+public class HidingDemo {
+    public static void main(String[] args) {
+        P ref = new Q();                 // reference type P, object type Q
+        System.out.println(ref.name);    // field: by reference type
+        System.out.println(ref.who());   // static: by reference type
+        System.out.println(ref.me());    // instance method: by object type
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+P.field
+P.static
+Q.me
+\end{lstlisting}
+
+% =====================================================================
+\section{Dynamic Method Dispatch}\label{sec:dispatch}
+
+\textbf{Dynamic method dispatch} is the mechanism by which a call to an overridden method is resolved \textbf{at run time}, not at compile time.
+When an overridden method is called through a \emph{superclass reference}, Java runs the version belonging to the \textbf{actual object} the reference holds.
+This is \textbf{run-time polymorphism}.
+
+\begin{lstlisting}
+class Shape {
+    double area()   { return 0; }
+    String name()   { return "Shape"; }
+}
+class Rectangle extends Shape {
+    double w, h;
+    Rectangle(double w, double h) { this.w = w;  this.h = h; }
+    @Override double area() { return w * h; }
+    @Override String name() { return "Rectangle"; }
+}
+class Circle extends Shape {
+    double r;
+    Circle(double r) { this.r = r; }
+    @Override double area() { return Math.PI * r * r; }
+    @Override String name() { return "Circle"; }
+}
+class Triangle extends Shape {
+    double b, h;
+    Triangle(double b, double h) { this.b = b;  this.h = h; }
+    @Override double area() { return 0.5 * b * h; }
+    @Override String name() { return "Triangle"; }
+}
+
+public class DispatchDemo {
+    public static void main(String[] args) {
+        Shape[] shapes = { new Rectangle(4, 5), new Circle(3), new Triangle(6, 4) };
+        for (Shape s : shapes)                                  // reference type: Shape
+            System.out.printf("%-10s area = %.2f%n", s.name(), s.area());   // object decides
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Rectangle  area = 20.00
+Circle     area = 28.27
+Triangle   area = 12.00
+\end{lstlisting}
+
+The loop code does not mention \code{Rectangle}, \code{Circle} or \code{Triangle}. New \code{Shape} subclasses can be added later and this code works unchanged:
+that is the power of polymorphism.
+
+\subsection{Compile Time or Run Time?}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{Member} & \hc{Decided by} & \hc{When} \\
+Overridden instance method & Actual object (run-time type) & Run time \\
+Overloaded method          & Static types of the arguments & Compile time \\
+Instance field             & Reference type & Compile time \\
+Static method              & Reference type & Compile time \\
+\code{private}, \code{final} methods & Reference type (cannot be overridden) & Compile time \\
+Which members you may \emph{call} & Reference type & Compile time \\
+\end{tabularx}
+
+\subsection{Downcasting and \code{instanceof}}
+
+Going \emph{up} (subclass to superclass) is automatic. Going \emph{down} needs an explicit cast and is checked at run time.
+Test with \code{instanceof} first, or you may get a \code{ClassCastException}.
+
+\begin{lstlisting}
+Shape s = new Circle(2);
+
+if (s instanceof Circle) {                 // classic form
+    Circle c = (Circle) s;                 // downcast
+    System.out.println("radius = " + c.r);
+}
+if (s instanceof Circle c2)                // Java 16+: pattern matching, no explicit cast
+    System.out.println("radius = " + c2.r);
+
+Shape r = new Rectangle(1, 2);
+// Circle bad = (Circle) r;                // compiles, but throws ClassCastException at run time
+\end{lstlisting}
+
+% =====================================================================
+\section{Using Abstract Classes}
+
+Sometimes a superclass only describes \emph{what} its subclasses must do, not \emph{how}. For \code{Shape}, a generic ``area'' makes no sense.
+An \textbf{abstract method} declares a signature with \emph{no body}; a class with one or more abstract methods must be declared \code{abstract}.
+
+\begin{lstlisting}
+abstract class Shape {
+    private final String name;
+    Shape(String name) { this.name = name; }          // abstract classes CAN have constructors
+
+    abstract double area();                           // no body: subclasses must supply it
+    abstract double perimeter();
+
+    void describe() {                                 // concrete method using the abstract ones
+        System.out.printf("%s: area = %.2f, perimeter = %.2f%n", name, area(), perimeter());
+    }
+}
+
+class Rect extends Shape {
+    private final double w, h;
+    Rect(double w, double h) { super("Rectangle");  this.w = w;  this.h = h; }
+    @Override double area()      { return w * h; }
+    @Override double perimeter() { return 2 * (w + h); }
+}
+class Circ extends Shape {
+    private final double r;
+    Circ(double r) { super("Circle");  this.r = r; }
+    @Override double area()      { return Math.PI * r * r; }
+    @Override double perimeter() { return 2 * Math.PI * r; }
+}
+
+public class AbstractDemo {
+    public static void main(String[] args) {
+        // Shape s = new Shape("x");        // ERROR: cannot instantiate an abstract class
+        Shape[] list = { new Rect(4, 5), new Circ(3) };    // but abstract TYPES can be used
+        for (Shape s : list) s.describe();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Rectangle: area = 20.00, perimeter = 18.00
+Circle: area = 28.27, perimeter = 18.85
+\end{lstlisting}
+
+\subsection{Rules for Abstract Classes}
+
+\begin{itemize}
+  \item An abstract class \textbf{cannot be instantiated} with \code{new}, but it can be used as a reference type.
+  \item It may contain abstract methods, concrete methods, fields, constructors and static members.
+  \item A subclass must \textbf{implement all} inherited abstract methods, or be declared \code{abstract} itself.
+  \item A class may be \code{abstract} even with no abstract methods (to prevent direct instantiation).
+  \item \code{abstract} cannot be combined with \code{final} (it must be extended), \code{private} (it must be overridable) or \code{static}.
+  \item Constructors cannot be abstract.
+\end{itemize}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{} & \hc{Abstract class} & \hc{Interface (Module 3)} \\
+Methods          & Abstract and concrete & Abstract, \code{default}, \code{static}, \code{private} \\
+Fields           & Any kind & Only \code{public static final} constants \\
+Constructors     & Yes & No \\
+Inheritance      & A class extends \emph{one} & A class implements \emph{many} \\
+Use it to        & Share code and state among related classes & Define a capability / contract \\
+\end{tabularx}
+
+% =====================================================================
+\section{Using \code{final} with Inheritance}\label{sec:finalinh}
+
+\code{final} can block inheritance and overriding.
+
+\subsection{Final Methods}
+
+A \code{final} method \textbf{cannot be overridden}. Use it when the behaviour is essential and must stay identical in every subclass.
+
+\begin{lstlisting}
+class Account {
+    final void audit() { System.out.println("Audit record written"); }   // fixed behaviour
+    void interest()    { System.out.println("Base interest"); }
+}
+class Savings extends Account {
+    // void audit() { }                 // ERROR: audit() is final in Account
+    @Override void interest() { System.out.println("Savings interest"); }   // OK
+}
+\end{lstlisting}
+
+\subsection{Final Classes}
+
+A \code{final} class \textbf{cannot be extended}. This protects classes whose behaviour must never change.
+The standard library contains many: \code{String}, \code{Integer} (and the other wrappers), \code{Math}, \code{System}.
+
+\begin{lstlisting}
+final class Constants { /* ... */ }
+// class MyConstants extends Constants { }     // ERROR: cannot inherit from final Constants
+\end{lstlisting}
+
+\begin{notebox}[Sealed classes (Java 17)]
+A \code{sealed} class (\code{sealed class Shape permits Rect, Circ \{ \}}) allows inheritance only by a named list of subclasses,
+a middle ground between open and \code{final}.
+\end{notebox}
+
+\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}l Y Y}
+\hdr \hc{Modifier} & \hc{On a method} & \hc{On a class} \\
+final    & Cannot be overridden & Cannot be extended \\
+abstract & Must be overridden (no body) & Cannot be instantiated; meant to be extended \\
+\end{tabularx}
+
+% =====================================================================
+\section{The \code{Object} Class}\label{sec:object}
+
+\code{java.lang.Object} is the \textbf{root of the class hierarchy}: every class directly or indirectly extends it. Therefore every object has the
+methods of \code{Object}, and an \code{Object} reference can hold \emph{any} object (or array).
+
+\begin{tabularx}{\linewidth}{>{\ttfamily\small}l Y}
+\hdr \hc{Method} & \hc{Purpose} \\
+String toString()          & Text form of the object; default is \code{ClassName@hexHashCode}. \textbf{Override it.} \\
+boolean equals(Object o)   & Logical equality; default is the same as \code{==} (identity). \textbf{Override it} for value types. \\
+int hashCode()             & Integer used by hash-based collections (\code{HashMap}, \code{HashSet}). Override together with \code{equals}. \\
+Class<?> getClass()        & Run-time class of the object (\code{getName()}, \code{getSimpleName()}); \code{final}. \\
+Object clone()             & Creates a copy; the class must implement \code{Cloneable}. \\
+void finalize()            & Called by the GC before collection (deprecated, Section on finalize). \\
+void wait(), notify(), notifyAll() & Thread coordination; \code{final} (Module~5). \\
+\end{tabularx}
+
+\subsection{Overriding \code{toString}, \code{equals} and \code{hashCode}}
+
+\begin{lstlisting}
+import java.util.*;
+
+class Point {
+    private final int x, y;
+    Point(int x, int y) { this.x = x;  this.y = y; }
+
+    @Override public String toString() { return "Point(" + x + ", " + y + ")"; }
+
+    @Override public boolean equals(Object o) {
+        if (this == o) return true;                           // same object
+        if (o == null || getClass() != o.getClass()) return false;   // null or different class
+        Point p = (Point) o;
+        return x == p.x && y == p.y;                          // compare state
+    }
+    @Override public int hashCode() { return Objects.hash(x, y); }
+}
+
+public class ObjectDemo {
+    public static void main(String[] args) {
+        Point a = new Point(1, 2), b = new Point(1, 2);
+        System.out.println(a);                                // toString() called implicitly
+        System.out.println("a == b          : " + (a == b));
+        System.out.println("a.equals(b)     : " + a.equals(b));
+        System.out.println("same hashCode    : " + (a.hashCode() == b.hashCode()));
+        System.out.println("class name       : " + a.getClass().getSimpleName());
+
+        Set<Point> set = new HashSet<>();
+        set.add(a);  set.add(b);
+        System.out.println("set size         : " + set.size());
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Point(1, 2)
+a == b          : false
+a.equals(b)     : true
+same hashCode    : true
+class name       : Point
+set size         : 1
+\end{lstlisting}
+
+\begin{examtip}[The \code{equals}/\code{hashCode} contract]
+\begin{itemize}
+  \item \code{equals} must be \textbf{reflexive}, \textbf{symmetric}, \textbf{transitive}, \textbf{consistent}, and \code{x.equals(null)} must be \code{false}.
+  \item If \code{a.equals(b)} then \code{a.hashCode() == b.hashCode()}. The reverse need not hold.
+  \item Overriding only one of the two breaks \code{HashMap}/\code{HashSet}. \code{==} compares references; \code{equals()} compares content (for \code{String}, it does).
+\end{itemize}
+\end{examtip}
+
+% =====================================================================
+\section{Complete Example 1: Student Management}
+
+This program combines classes, objects, constructors, \code{this}, access control, \code{static} members, varargs, arrays of objects and \code{toString}.
+
+\begin{lstlisting}
+class Student {
+    private static int totalStudents = 0;                 // shared counter
+    private static final int SUBJECTS = 3;                // constant
+
+    private final int rollNo;
+    private String name;
+    private final double[] marks = new double[SUBJECTS];
+
+    Student(int rollNo, String name, double... marks) {   // varargs
+        this.rollNo = rollNo;
+        this.name = name;
+        System.arraycopy(marks, 0, this.marks, 0, Math.min(marks.length, SUBJECTS));
+        totalStudents++;
+    }
+
+    int getRollNo()  { return rollNo; }
+    String getName() { return name; }
+
+    double average() {
+        double sum = 0;
+        for (double m : marks) sum += m;
+        return sum / SUBJECTS;
+    }
+    char grade() {
+        double avg = average();
+        if (avg >= 90) return 'A';
+        if (avg >= 80) return 'B';
+        if (avg >= 70) return 'C';
+        if (avg >= 60) return 'D';
+        return 'F';
+    }
+    static int getTotalStudents() { return totalStudents; }
+
+    @Override public String toString() {
+        return String.format("%d %-8s avg=%6.2f grade=%c", rollNo, name, average(), grade());
+    }
+}
+
+class StudentDatabase {
+    private final Student[] students;
+    private int count;
+
+    StudentDatabase(int capacity) { students = new Student[capacity]; }
+
+    boolean add(Student s) {
+        if (count == students.length) return false;       // database full
+        students[count++] = s;
+        return true;
+    }
+    Student findByRoll(int roll) {
+        for (int i = 0; i < count; i++)
+            if (students[i].getRollNo() == roll) return students[i];
+        return null;
+    }
+    Student findByName(String name) {
+        for (int i = 0; i < count; i++)
+            if (students[i].getName().equalsIgnoreCase(name)) return students[i];
+        return null;
+    }
+    Student topper() {
+        Student best = null;
+        for (int i = 0; i < count; i++)
+            if (best == null || students[i].average() > best.average()) best = students[i];
+        return best;
+    }
+    double classAverage() {
+        double total = 0;
+        for (int i = 0; i < count; i++) total += students[i].average();
+        return count == 0 ? 0 : total / count;
+    }
+    void displayAll() {
+        for (int i = 0; i < count; i++) System.out.println(students[i]);
+    }
+}
+
+public class StudentManagementSystem {
+    public static void main(String[] args) {
+        StudentDatabase db = new StudentDatabase(4);
+        db.add(new Student(101, "Alice", 92, 88, 95));
+        db.add(new Student(102, "Bob",   71, 64, 80));
+        db.add(new Student(103, "Charlie", 55, 62, 48));
+        db.add(new Student(104, "Diana", 85, 90, 78));
+        boolean added = db.add(new Student(105, "Eve", 70, 70, 70));
+        System.out.println("Fifth student added? " + added);
+
+        db.displayAll();
+        System.out.println("Topper: " + db.topper().getName());
+        System.out.printf("Class average: %.2f%n", db.classAverage());
+        System.out.println("Roll 103 -> " + db.findByRoll(103));
+        System.out.println("Name 'diana' -> " + db.findByName("diana"));
+        System.out.println("Roll 999 -> " + db.findByRoll(999));
+        System.out.println("Students created: " + Student.getTotalStudents());
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Fifth student added? false
+101 Alice    avg= 91.67 grade=A
+102 Bob      avg= 71.67 grade=C
+103 Charlie  avg= 55.00 grade=F
+104 Diana    avg= 84.33 grade=B
+Topper: Alice
+Class average: 75.67
+Roll 103 -> 103 Charlie  avg= 55.00 grade=F
+Name 'diana' -> 104 Diana    avg= 84.33 grade=B
+Roll 999 -> null
+Students created: 5
+\end{lstlisting}
+
+\begin{notebox}[Why \code{Students created: 5}?]
+The fifth \code{Student} object was constructed (so the static counter increased) even though the database rejected it.
+\code{totalStudents} counts \emph{objects created}, not students stored.
+\end{notebox}
+
+% =====================================================================
+\section{Complete Example 2: Payroll with Inheritance}
+
+This example uses an abstract superclass, \code{super(...)}, overriding, dynamic dispatch and \code{toString} together.
+
+\begin{lstlisting}
+abstract class Employee {
+    private static int count = 0;
+    private final String name;
+    protected final double baseSalary;
+
+    Employee(String name, double baseSalary) {
+        this.name = name;  this.baseSalary = baseSalary;  count++;
+    }
+    abstract double salary();                              // each type pays differently
+    static int getCount() { return count; }
+
+    @Override public String toString() {
+        return String.format("%-8s %-10s %10.2f", name, getClass().getSimpleName(), salary());
+    }
+}
+class Manager extends Employee {
+    private final double bonus;
+    Manager(String n, double base, double bonus) { super(n, base);  this.bonus = bonus; }
+    @Override double salary() { return baseSalary + bonus; }
+}
+class Developer extends Employee {
+    private final int overtimeHours;
+    Developer(String n, double base, int hrs) { super(n, base);  overtimeHours = hrs; }
+    @Override double salary() { return baseSalary + overtimeHours * 500; }
+}
+class Intern extends Employee {
+    Intern(String n) { super(n, 15000); }
+    @Override double salary() { return baseSalary; }
+}
+
+public class PayrollDemo {
+    public static void main(String[] args) {
+        Employee[] staff = {
+            new Manager("Asha", 60000, 15000),
+            new Developer("Ravi", 45000, 12),
+            new Intern("Meena")
+        };
+        double total = 0;
+        for (Employee e : staff) {                          // polymorphic call to salary()
+            System.out.println(e);
+            total += e.salary();
+        }
+        System.out.printf("Employees: %d, total payroll: %.2f%n", Employee.getCount(), total);
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Asha     Manager      75000.00
+Ravi     Developer    51000.00
+Meena    Intern       15000.00
+Employees: 3, total payroll: 141000.00
+\end{lstlisting}
+
+% =====================================================================
+\section{Quick Reference -- Module 2}
+
+\subsection{Class Syntax}
+
+\begin{lstlisting}[style=shell]
+[access] [abstract|final] class ClassName [extends SuperClass] {
+    [access] [static] [final] type fieldName [= value];           // fields
+    static { ... }                                                // static initialiser
+    { ... }                                                       // instance initialiser
+    [access] ClassName([parameters]) { [this(...) | super(...);] ... }   // constructor
+    [access] [static] [final|abstract] returnType method([parameters]) { ... }
+}
+ClassName obj = new ClassName([arguments]);                       // object creation
+\end{lstlisting}
+
+\subsection{Keywords at a Glance}
+
+\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}l Y}
+\hdr \hc{Keyword} & \hc{Purpose in this module} \\
+new       & Allocates an object on the heap and calls its constructor \\
+this      & Current object; \code{this(...)} chains constructors (first statement) \\
+super     & Superclass part; \code{super(...)}, \code{super.member}, \code{super.method()} \\
+static    & Class-level variable, method, block or nested class \\
+final     & Constant variable; non-overridable method; non-extendable class \\
+abstract  & Method without body; class that cannot be instantiated \\
+extends   & Creates a subclass \\
+instanceof & Tests the run-time type of an object \\
+\end{tabularx}
+
+\subsection{Points to Remember}
+
+\begin{examtip}
+\begin{itemize}
+  \item A class is a blueprint; an object is an instance created with \code{new}. Object variables hold \emph{references}.
+  \item Assigning a reference copies the reference, not the object. \code{==} compares references; \code{equals()} compares content.
+  \item If you declare any constructor, the compiler no longer provides the default one. Constructors have no return type and are not inherited.
+  \item Java is \emph{always} call by value; for objects the value is a copy of the reference.
+  \item Overloading = same name, different parameters, compile time. Overriding = same signature in a subclass, run time.
+  \item Garbage collection is automatic; \code{System.gc()} is only a request; \code{finalize()} is deprecated.
+  \item Static members belong to the class and cannot use \code{this} or instance members directly.
+  \item Access levels, widest to narrowest: \code{public} $>$ \code{protected} $>$ default $>$ \code{private}.
+  \item A class has one superclass; constructors run from the top of the hierarchy down; \code{super(...)} must be the first statement.
+  \item Overridden methods are chosen by the \emph{object's} type; fields and static methods by the \emph{reference} type.
+  \item Abstract classes cannot be instantiated; \code{final} methods cannot be overridden; \code{final} classes cannot be extended.
+  \item Every class extends \code{Object}; override \code{toString}, and override \code{equals} and \code{hashCode} together.
+\end{itemize}
+\end{examtip}
+
+\subsection{Frequently Asked Questions}
+
+\begin{enumerate}
+  \item Differentiate between a class and an object. How are objects created in Java?
+  \item What is a constructor? Explain constructor overloading and constructor chaining with \code{this()}.
+  \item List the uses of the \code{this} keyword. How does \code{super} differ from \code{this}?
+  \item Explain garbage collection. Why is \code{finalize()} discouraged?
+  \item Is Java call by value or call by reference? Justify with an example.
+  \item Differentiate between method overloading and method overriding.
+  \item What are the uses of \code{static}? Explain static blocks and the order of initialisation.
+  \item Explain the four access modifiers with a table.
+  \item What is dynamic method dispatch? Why is it important?
+  \item What is an abstract class? Can it have a constructor? Can it be instantiated?
+  \item Explain the uses of \code{final} with variables, methods and classes.
+  \item Why is the \code{Object} class special? Name its important methods and explain \code{equals()} vs \code{==}.
+  \item In what order are constructors called in a multilevel hierarchy?
+\end{enumerate}
+
+\begin{center}\color{gray}\small --- End of Module 2: Objects and Classes ---\end{center}
+
+\end{document}

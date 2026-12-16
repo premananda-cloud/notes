@@ -30,9 +30,9 @@ semesters:
     subjects:
       daa:  "Design and Analysis of Algorithms"
       fds:  "Fundamentals of Database System"
-      py:   "Fundamentals of Programming in Python"
+      fpp:   "Fundamentals of Programming in Python"
       adsa: "Advanced Data Structures and Algorithms"
-      evs:  "Environmental Science"
+      gi: "Game and Information"
 
   # Example: per-semester overrides
   # 4sem:

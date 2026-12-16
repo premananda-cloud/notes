@@ -1,0 +1,633 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+\newcommand{\defn}[1]{\begin{notebox}[Definition]#1\end{notebox}}
+
+\begin{document}
+
+\moduletitle{4}{Exception Handling and I/O}{%
+  Fundamentals \textbullet\ exception types \textbullet\ \code{try} and \code{catch} \textbullet\ multiple and nested \code{try} \textbullet\
+  \code{throw}, \code{throws}, \code{finally} \textbullet\ built-in and custom exceptions \textbullet\ streams \textbullet\
+  byte and character streams \textbullet\ console I/O \textbullet\ file I/O}
+
+\tableofcontents
+\clearpage
+
+% =====================================================================
+\section{Exception Fundamentals}
+
+\defn{An \textbf{exception} is an abnormal event at run time that disrupts the normal flow of a program.}
+
+\begin{lstlisting}
+int r = 10 / 0;                      // ArithmeticException
+int[] a = new int[5];  a[10] = 50;   // ArrayIndexOutOfBoundsException
+String s = null;  s.length();        // NullPointerException
+\end{lstlisting}
+
+\defn{\textbf{Exception handling} means catching the problem and responding to it, so the program does not crash.}
+
+Why handle exceptions?
+\begin{itemize}
+  \item Avoids abnormal termination.
+  \item Gives a meaningful message.
+  \item Lets the program recover.
+  \item Keeps error code separate from normal code.
+\end{itemize}
+
+When an exception occurs, Java creates an \textbf{exception object} and \emph{throws} it. If no code catches it,
+the default handler prints the stack trace and the thread ends.
+
+% =====================================================================
+\section{Exception Types}
+
+\subsection{Hierarchy}
+
+\begin{lstlisting}[style=work]
+Throwable
+ |-- Error                          (serious JVM problems)
+ |    |-- OutOfMemoryError
+ |    |-- StackOverflowError
+ |-- Exception
+      |-- IOException               (checked)
+      |    |-- FileNotFoundException
+      |-- SQLException              (checked)
+      |-- RuntimeException          (unchecked)
+           |-- ArithmeticException
+           |-- NullPointerException
+           |-- IndexOutOfBoundsException
+           |-- IllegalArgumentException
+                |-- NumberFormatException
+\end{lstlisting}
+
+\defn{\textbf{Checked exception:} the compiler forces you to catch it or declare it with \code{throws}.\\
+\textbf{Unchecked exception:} a subclass of \code{RuntimeException}; handling is optional. Usually a programming bug.\\
+\textbf{Error:} a serious problem that a program normally should not catch.}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l l Y}
+\hdr \hc{Type} & \hc{Compiler checks?} & \hc{Examples} \\
+Checked   & Yes & \code{IOException, SQLException} \\
+Unchecked & No  & \code{ArithmeticException, NullPointerException} \\
+Error     & No  & \code{OutOfMemoryError} \\
+\end{tabularx}
+
+\begin{warnbox}[Common confusion]
+All exceptions \emph{happen} at run time. ``Checked'' only means the compiler \emph{checks} that you have dealt with it.
+\end{warnbox}
+
+\subsection{The Five Keywords}
+
+\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}l Y}
+\hdr \hc{Keyword} & \hc{Job} \\
+try     & Holds the code that may fail \\
+catch   & Handles a particular exception type \\
+finally & Runs afterwards, used for cleanup \\
+throw   & Throws an exception object \\
+throws  & Declares what a method may throw \\
+\end{tabularx}
+
+% =====================================================================
+\section{Using \code{try} and \code{catch}}
+
+\begin{lstlisting}
+public class TryCatchDemo {
+    public static void main(String[] args) {
+        try {
+            int result = 10 / 0;
+            System.out.println("Not printed");
+        } catch (ArithmeticException e) {
+            System.out.println("Error: " + e.getMessage());
+        }
+        System.out.println("Program continues");
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Error: / by zero
+Program continues
+\end{lstlisting}
+
+\begin{itemize}
+  \item The rest of the \code{try} block is skipped once an exception occurs.
+  \item \code{try} needs at least one \code{catch} or a \code{finally}.
+\end{itemize}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}l Y}
+\hdr \hc{Method} & \hc{Gives} \\
+getMessage()      & Only the message \\
+toString()        & Class name and message \\
+printStackTrace() & Name, message and where it happened \\
+\end{tabularx}
+
+% =====================================================================
+\section{Multiple \code{catch} Clauses}
+
+One \code{try} can have several \code{catch} blocks. Only the \textbf{first matching} one runs.
+
+\begin{lstlisting}
+public class MultiCatchDemo {
+    static void test(int[] a, int i, int d) {
+        try {
+            System.out.println(a[i] / d);
+        } catch (ArithmeticException e) {
+            System.out.println("Cannot divide by zero");
+        } catch (ArrayIndexOutOfBoundsException e) {
+            System.out.println("Bad index");
+        } catch (Exception e) {
+            System.out.println("Some other problem");
+        }
+    }
+    public static void main(String[] args) {
+        int[] a = {10, 20, 30};
+        test(a, 1, 2);
+        test(a, 1, 0);
+        test(a, 5, 1);
+        test(null, 0, 1);
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+10
+Cannot divide by zero
+Bad index
+Some other problem
+\end{lstlisting}
+
+\begin{warnbox}[Order matters]
+Write \textbf{subclasses first}, superclasses last. Putting \code{catch (Exception e)} first is a compile error,
+because the blocks below it can never run.
+\end{warnbox}
+
+\subsection{Multi-catch (Java 7+)}
+
+One block for several unrelated types, separated by \code{|}. The types must not be parent and child.
+
+\begin{lstlisting}
+try {
+    int n = Integer.parseInt("abc");
+} catch (NumberFormatException | NullPointerException e) {
+    System.out.println(e.getClass().getSimpleName());   // NumberFormatException
+}
+\end{lstlisting}
+
+% =====================================================================
+\section{Nested \code{try} Statements}
+
+\defn{A \textbf{nested try} is a \code{try} block inside another \code{try} block.}
+
+If the inner \code{catch} does not match, the exception moves to the outer one.
+
+\begin{lstlisting}
+public class NestedTryDemo {
+    public static void main(String[] args) {
+        try {
+            int[] a = {1, 2, 3};
+            try {
+                int r = 10 / 0;
+            } catch (ArithmeticException e) {
+                System.out.println("Inner catch");
+            }
+            a[5] = 100;
+        } catch (ArrayIndexOutOfBoundsException e) {
+            System.out.println("Outer catch");
+        }
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Inner catch
+Outer catch
+\end{lstlisting}
+
+% =====================================================================
+\section{\code{throw} and \code{throws}}
+
+\subsection{\code{throw}}
+
+\defn{\code{throw} is used to throw an exception object yourself.}
+
+\begin{lstlisting}
+public class ThrowDemo {
+    static void setAge(int age) {
+        if (age < 0)
+            throw new IllegalArgumentException("Age cannot be negative");
+        System.out.println("Age: " + age);
+    }
+    public static void main(String[] args) {
+        try {
+            setAge(-5);
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Age cannot be negative
+\end{lstlisting}
+
+\subsection{\code{throws}}
+
+\defn{\code{throws} in a method header declares the exceptions the method may pass to its caller.}
+
+\begin{lstlisting}
+import java.io.*;
+
+public class ThrowsDemo {
+    static void open(String name) throws IOException {
+        try (FileReader fr = new FileReader(name)) {
+            System.out.println("Opened");
+        }
+    }
+    public static void main(String[] args) {
+        try {
+            open("missing.txt");
+        } catch (IOException e) {
+            System.out.println("Caught: " + e.getClass().getSimpleName());
+        }
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Caught: FileNotFoundException
+\end{lstlisting}
+
+\defn{\textbf{Exception propagation:} an uncaught exception travels back through the calling methods until one catches it.}
+
+\begin{tabularx}{\linewidth}{Y Y}
+\hdr \hc{\texttt{throw}} & \hc{\texttt{throws}} \\
+Actually throws an exception & Only declares it \\
+Inside a method body & In the method header \\
+Followed by an object & Followed by class names \\
+One at a time & Can list several \\
+\end{tabularx}
+
+% =====================================================================
+\section{The \code{finally} Block}
+
+\defn{A \code{finally} block runs whether or not an exception occurs. It is used for cleanup.}
+
+\begin{itemize}
+  \item Runs even if \code{try} or \code{catch} has a \code{return}.
+  \item Does not run if \code{System.exit()} is called or the JVM crashes.
+  \item Avoid \code{return} inside \code{finally}: it overrides other returns and hides exceptions.
+\end{itemize}
+
+\begin{lstlisting}
+public class FinallyDemo {
+    static int test() {
+        try {
+            System.out.println("try");
+            return 1;
+        } finally {
+            System.out.println("finally");
+        }
+    }
+    public static void main(String[] args) {
+        System.out.println(test());
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+try
+finally
+1
+\end{lstlisting}
+
+\subsection{Try-with-resources (Java 7+)}
+
+\defn{A \code{try} that declares resources in parentheses and \textbf{closes them automatically}. A resource must implement \code{AutoCloseable}.}
+
+\begin{lstlisting}
+try (BufferedReader br = new BufferedReader(new FileReader("sample.txt"))) {
+    System.out.println(br.readLine());
+} catch (IOException e) {
+    System.out.println("Error: " + e.getMessage());
+}                        // br is already closed, no finally needed
+\end{lstlisting}
+
+% =====================================================================
+\section{Built-in Exceptions}
+
+\subsection{Unchecked}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily\small}l Y}
+\hdr \hc{Exception} & \hc{Typical cause} \\
+ArithmeticException             & Integer division by zero \\
+NullPointerException            & Using a \code{null} reference \\
+ArrayIndexOutOfBoundsException  & Invalid array index \\
+StringIndexOutOfBoundsException & \code{"hi".charAt(10)} \\
+NumberFormatException           & \code{Integer.parseInt("abc")} \\
+ClassCastException              & \code{Object o = 5; String s = (String) o;} \\
+IllegalArgumentException        & Unsuitable argument, e.g. \code{Thread.sleep(-1)} \\
+NegativeArraySizeException      & \code{new int[-5]} \\
+\end{tabularx}
+
+\subsection{Checked}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily\small}l Y}
+\hdr \hc{Exception} & \hc{Typical cause} \\
+IOException            & Reading or writing fails \\
+FileNotFoundException  & File cannot be opened \\
+EOFException           & Unexpected end of file \\
+ClassNotFoundException & \code{Class.forName()} cannot find the class \\
+InterruptedException   & A waiting or sleeping thread is interrupted \\
+SQLException           & Database operation fails \\
+\end{tabularx}
+
+\begin{tipbox}
+Floating-point division by zero does \emph{not} throw: \code{10.0 / 0} gives \code{Infinity}.
+\end{tipbox}
+
+% =====================================================================
+\section{Creating Your Own Exceptions}
+
+\defn{A \textbf{custom (user-defined) exception} is your own class extending \code{Exception} (checked) or
+\code{RuntimeException} (unchecked).}
+
+\begin{lstlisting}
+class InvalidAgeException extends Exception {
+    InvalidAgeException(String message) { super(message); }
+}
+
+public class VoterDemo {
+    static void register(String name, int age) throws InvalidAgeException {
+        if (age < 18)
+            throw new InvalidAgeException(name + " is under 18");
+        System.out.println("Registered: " + name);
+    }
+    public static void main(String[] args) {
+        try {
+            register("Alice", 25);
+            register("Bob", 16);
+        } catch (InvalidAgeException e) {
+            System.out.println("Exception: " + e.getMessage());
+        }
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Registered: Alice
+Exception: Bob is under 18
+\end{lstlisting}
+
+\begin{tipbox}[Good practice]
+\begin{itemize}
+  \item End the class name with \code{Exception}.
+  \item Catch specific types, not just \code{Exception}.
+  \item Never leave a \code{catch} block empty.
+\end{itemize}
+\end{tipbox}
+
+% =====================================================================
+\section{I/O Basics: Streams}
+
+\defn{A \textbf{stream} is a sequence of data flowing from a source to a destination (keyboard, file, network).\\
+\textbf{Input stream:} data comes into the program. \textbf{Output stream:} data goes out.}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{Feature} & \hc{Byte streams} & \hc{Character streams} \\
+Unit          & 8-bit bytes & 16-bit characters \\
+Base classes  & \code{InputStream, OutputStream} & \code{Reader, Writer} \\
+Use for       & Images, audio, any binary file & Text files \\
+Examples      & \code{FileInputStream} & \code{FileReader} \\
+\end{tabularx}
+
+\begin{lstlisting}[style=work]
+InputStream              OutputStream
+ |-- FileInputStream      |-- FileOutputStream
+ |-- BufferedInputStream  |-- BufferedOutputStream
+ |-- DataInputStream      |-- DataOutputStream
+ |-- ObjectInputStream    |-- ObjectOutputStream
+
+Reader                   Writer
+ |-- InputStreamReader    |-- OutputStreamWriter
+ |    |-- FileReader      |    |-- FileWriter
+ |-- BufferedReader       |-- BufferedWriter
+                          |-- PrintWriter
+\end{lstlisting}
+
+\defn{A \textbf{buffered stream} keeps data in memory and moves it in large blocks, so there are fewer slow disk operations.}
+
+% =====================================================================
+\section{Reading and Writing Console}
+
+\defn{Java gives three standard streams: \code{System.in} (keyboard), \code{System.out} (screen) and \code{System.err} (error messages).}
+
+\subsection{Writing}
+
+\begin{lstlisting}
+System.out.println("Hello");                 // with new line
+System.out.print("No new line");
+System.out.printf("%d %s %.2f%n", 10, "Hi", 3.14159);
+System.err.println("Something went wrong");
+\end{lstlisting}
+
+\subsection{Reading with \code{BufferedReader}}
+
+\code{InputStreamReader} turns the bytes of \code{System.in} into characters.
+
+\begin{lstlisting}
+import java.io.*;
+
+public class ConsoleReader {
+    public static void main(String[] args) throws IOException {
+        BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
+        System.out.print("Name: ");
+        String name = br.readLine();
+        System.out.print("Age: ");
+        int age = Integer.parseInt(br.readLine());   // readLine gives a String
+        System.out.println(name + " is " + age);
+    }
+}
+\end{lstlisting}
+
+\subsection{Reading with \code{Scanner}}
+
+\begin{lstlisting}
+import java.util.Scanner;
+
+public class ConsoleScanner {
+    public static void main(String[] args) {
+        Scanner sc = new Scanner(System.in);
+        System.out.print("Age: ");
+        int age = sc.nextInt();
+        sc.nextLine();                    // clear the leftover newline
+        System.out.print("Name: ");
+        String name = sc.nextLine();
+        System.out.println(name + " is " + age);
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=shell]
+Age: 20
+Name: Ravi Kumar
+Ravi Kumar is 20
+\end{lstlisting}
+
+\begin{warnbox}[Scanner trap]
+\code{nextInt()} leaves the newline behind. Without the extra \code{nextLine()}, the name is read as empty.
+\end{warnbox}
+
+% =====================================================================
+\section{Reading and Writing Files}
+
+\subsection{Byte Streams}
+
+\code{read()} returns one byte, or \code{-1} at the end of the file.
+
+\begin{lstlisting}
+import java.io.*;
+
+public class ByteFileDemo {
+    public static void main(String[] args) throws IOException {
+        try (FileOutputStream out = new FileOutputStream("data.txt")) {
+            out.write("Hello, bytes!".getBytes());
+        }
+        try (FileInputStream in = new FileInputStream("data.txt")) {
+            int b;
+            while ((b = in.read()) != -1)
+                System.out.print((char) b);      // fine for plain ASCII only
+        }
+        System.out.println();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Hello, bytes!
+\end{lstlisting}
+
+\subsection{Character Streams}
+
+\code{readLine()} returns \code{null} at the end. Passing \code{true} to \code{FileWriter} \textbf{appends} instead of overwriting.
+
+\begin{lstlisting}
+import java.io.*;
+
+public class TextFileDemo {
+    public static void main(String[] args) throws IOException {
+        try (BufferedWriter bw = new BufferedWriter(new FileWriter("notes.txt"))) {
+            bw.write("Line 1");
+            bw.newLine();
+        }
+        try (PrintWriter pw = new PrintWriter(new FileWriter("notes.txt", true))) {
+            pw.println("Line 2");
+        }
+        try (BufferedReader br = new BufferedReader(new FileReader("notes.txt"))) {
+            String line;
+            while ((line = br.readLine()) != null)
+                System.out.println(line);
+        }
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Line 1
+Line 2
+\end{lstlisting}
+
+\subsection{Primitive Values: Data Streams}
+
+\defn{\code{DataOutputStream} and \code{DataInputStream} write and read primitive values in binary form.}
+
+\begin{lstlisting}
+import java.io.*;
+
+public class DataDemo {
+    public static void main(String[] args) throws IOException {
+        try (DataOutputStream out = new DataOutputStream(new FileOutputStream("d.bin"))) {
+            out.writeInt(100);
+            out.writeDouble(99.5);
+            out.writeUTF("Java");
+        }
+        try (DataInputStream in = new DataInputStream(new FileInputStream("d.bin"))) {
+            System.out.println(in.readInt());       // same order as written
+            System.out.println(in.readDouble());
+            System.out.println(in.readUTF());
+        }
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+100
+99.5
+Java
+\end{lstlisting}
+
+\subsection{Copying a File}
+
+Works for any file type. The buffered streams make it fast.
+
+\begin{lstlisting}
+try (BufferedInputStream in = new BufferedInputStream(new FileInputStream("a.jpg"));
+     BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream("b.jpg"))) {
+    byte[] buf = new byte[4096];
+    int n;
+    while ((n = in.read(buf)) != -1)
+        out.write(buf, 0, n);        // write only the bytes actually read
+}
+\end{lstlisting}
+
+\subsection{The \code{File} Class}
+
+\defn{A \code{File} object represents the \emph{path} of a file or folder. It does not read or write the contents.}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}l Y}
+\hdr \hc{Method} & \hc{Does} \\
+exists()      & Checks whether the path exists \\
+isFile()      & Is it a file? \\
+isDirectory() & Is it a folder? \\
+length()      & Size of a file in bytes \\
+delete()      & Deletes the file or empty folder \\
+mkdir()       & Creates a folder \\
+\end{tabularx}
+
+% =====================================================================
+\section{Quick Reference -- Module 4}
+
+\subsection{Syntax at a Glance}
+
+\begin{lstlisting}[style=shell]
+try (Resource r = ...) {          // resources are optional
+    ...
+} catch (SpecificException e) {
+    ...
+} catch (A | B e) {
+    ...
+} finally {
+    ...
+}
+returnType method() throws X, Y { throw new X("message"); }
+\end{lstlisting}
+
+\subsection{Points to Remember}
+
+\begin{examtip}
+\begin{itemize}
+  \item \code{Throwable} is the root; its two main branches are \code{Error} and \code{Exception}.
+  \item Checked: catch or declare. Unchecked: optional.
+  \item \code{catch} order: subclass before superclass.
+  \item \code{throw} throws; \code{throws} declares.
+  \item \code{finally} always runs, except on \code{System.exit()} or a JVM crash.
+  \item Byte streams for binary data, character streams for text.
+  \item End of file: \code{read()} gives \code{-1}, \code{readLine()} gives \code{null}.
+  \item Use try-with-resources to close streams.
+\end{itemize}
+\end{examtip}
+
+\subsection{Frequently Asked Questions}
+
+\begin{enumerate}
+  \item What is an exception? Draw the exception hierarchy.
+  \item Differentiate between checked and unchecked exceptions, and between an error and an exception.
+  \item Explain \code{try}, \code{catch} and \code{finally} with an example.
+  \item Why does the order of multiple \code{catch} blocks matter?
+  \item Differentiate between \code{throw} and \code{throws}.
+  \item How do you create your own exception?
+  \item What is try-with-resources?
+  \item What is a stream? Compare byte and character streams.
+  \item How is input read from the console?
+  \item Write a program to copy one file into another.
+\end{enumerate}
+
+\begin{center}\color{gray}\small --- End of Module 4: Exception Handling and I/O ---\end{center}
+
+\end{document}

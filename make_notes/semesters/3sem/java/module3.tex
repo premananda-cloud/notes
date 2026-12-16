@@ -1,0 +1,921 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+
+\begin{document}
+
+\moduletitle{3}{Interfaces and Packages}{%
+  Defining interfaces \textbullet\ implementing \textbullet\ extending \textbullet\ interface variables \textbullet\
+  default, static and private methods \textbullet\ functional and marker interfaces \textbullet\ Java API packages \textbullet\
+  using system packages \textbullet\ naming conventions \textbullet\ creating, accessing and using packages \textbullet\
+  adding a class \textbullet\ hiding classes \textbullet\ static import \textbullet\ access protection \textbullet\ JAR files}
+
+\tableofcontents
+\clearpage
+
+% =====================================================================
+\section{Introduction to Interfaces}
+
+An \textbf{interface} is a reference type that states \emph{what} a class can do without fixing \emph{how} it does it.
+It is a \textbf{contract}: a class that \code{implements} the interface promises to supply the listed methods.
+Code written against the interface then works with \emph{every} implementing class, including ones written later.
+
+\begin{itemize}
+  \item Abstract methods have no body and are implicitly \code{public abstract}.
+  \item Variables are implicitly \code{public static final} (constants).
+  \item An interface cannot be instantiated and has no constructors.
+  \item A class may implement many interfaces; an interface may extend many interfaces.
+  \item Since Java 8 it may hold \code{default} and \code{static} methods, and since Java 9 \code{private} methods.
+\end{itemize}
+
+\begin{notebox}[Everyday analogy]
+A wall socket is an interface. Any appliance with a matching plug works, and the socket does not care whether it is a fan or a charger.
+\end{notebox}
+
+% =====================================================================
+\section{Defining Interfaces}
+
+\begin{lstlisting}[style=shell]
+[public] interface InterfaceName [extends Interface1, Interface2] {
+    type CONSTANT = value;                          // public static final
+    returnType method(params);                      // public abstract
+    default returnType method(params) { ... }       // Java 8+
+    static  returnType method(params) { ... }       // Java 8+
+    private returnType helper(params) { ... }       // Java 9+
+}
+\end{lstlisting}
+
+A \code{public} interface must be in a file of the same name. Without \code{public} it is visible only inside its package.
+
+\begin{lstlisting}
+interface Drawable {
+    void draw();              // same as: public abstract void draw();
+    void resize(int size);
+}
+\end{lstlisting}
+
+% =====================================================================
+\section{Implementing Interfaces}
+
+A class uses \code{implements} and must define \textbf{all} the abstract methods, each declared \code{public}.
+
+\begin{lstlisting}
+interface Drawable {
+    void draw();
+    void resize(int size);
+}
+
+class Circle implements Drawable {
+    private int radius;
+    Circle(int radius) { this.radius = radius; }
+
+    @Override
+    public void draw() { System.out.println("Drawing circle with radius " + radius); }
+
+    @Override
+    public void resize(int size) { radius = size; }
+}
+
+public class InterfaceDemo {
+    public static void main(String[] args) {
+        Drawable d = new Circle(5);      // interface reference, class object
+        d.draw();
+        d.resize(10);
+        d.draw();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Drawing circle with radius 5
+Drawing circle with radius 10
+\end{lstlisting}
+
+\begin{warnbox}[Two common compile errors]
+\textbf{Weaker access:} omitting \code{public} on an implementing method fails, because package access is weaker than \code{public}.\\
+\textbf{Missing method:} a class that leaves any abstract method undefined must itself be declared \code{abstract}.
+\end{warnbox}
+
+\subsection{Interface References and Polymorphism}
+
+Through an interface reference you can call only the members of that interface (and of \code{Object}). The method that runs
+is chosen at run time from the \emph{object's} class (\textbf{dynamic method dispatch}).
+
+\begin{lstlisting}
+interface Shape { double area(); }
+
+class Square implements Shape {
+    private final double s;
+    Square(double s) { this.s = s; }
+    public double area() { return s * s; }
+}
+class Rect implements Shape {
+    private final double w, h;
+    Rect(double w, double h) { this.w = w; this.h = h; }
+    public double area() { return w * h; }
+}
+
+public class ShapeDemo {
+    public static void main(String[] args) {
+        Shape[] shapes = { new Square(3), new Rect(2, 5) };
+        for (Shape s : shapes)
+            System.out.println(s.getClass().getSimpleName() + ": " + s.area());
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Square: 9.0
+Rect: 10.0
+\end{lstlisting}
+
+\subsection{Implementing Multiple Interfaces}
+
+A class can extend only one class, but it can implement several interfaces, separated by commas.
+
+\begin{lstlisting}
+interface Printable { void print(); }
+interface Showable  { void show();  }
+
+class Document implements Printable, Showable {
+    private final String text;
+    Document(String text) { this.text = text; }
+    public void print() { System.out.println("Printing: " + text); }
+    public void show()  { System.out.println("Showing: "  + text); }
+}
+
+public class MultipleDemo {
+    public static void main(String[] args) {
+        Document doc = new Document("Report");
+        Printable p = doc;          // only print() is visible through p
+        p.print();
+        doc.show();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Printing: Report
+Showing: Report
+\end{lstlisting}
+
+A class can do both, with \code{extends} written first: \code{class Duck extends Bird implements Flying, Swimming}.
+
+% =====================================================================
+\section{Extending Interfaces}
+
+One interface can \code{extends} another and inherit its methods and constants. Unlike a class, an interface may extend
+\textbf{several} interfaces. The implementing class must define every abstract method in the whole chain.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\small\ttfamily, >={Stealth[open]},
+  i/.style={draw=ModGreen,fill=ModGreen!6,rounded corners=3pt,minimum width=2.6cm,minimum height=0.8cm},
+  c/.style={draw=ModBlue,fill=ModBlue!8,minimum width=2.6cm,minimum height=0.8cm}]
+  \node[i] (f) at (-2,1.6) {Flying};
+  \node[i] (s) at (2,1.6) {Swimming};
+  \node[i] (a) at (0,0) {Amphibious};
+  \node[c] (d) at (0,-1.6) {SeaPlane};
+  \draw[->] (a) -- (f);
+  \draw[->] (a) -- (s);
+  \draw[->,dashed] (d) -- (a);
+\end{tikzpicture}
+\caption{Solid arrow: \code{extends}. Dashed arrow: \code{implements}.}
+\end{figure}
+
+\begin{lstlisting}
+interface Flying   { void fly();  }
+interface Swimming { void swim(); }
+interface Amphibious extends Flying, Swimming { void land(); }
+
+class SeaPlane implements Amphibious {
+    public void fly()  { System.out.println("Flying");  }
+    public void swim() { System.out.println("Floating"); }
+    public void land() { System.out.println("Landing"); }
+}
+
+public class ExtendDemo {
+    public static void main(String[] args) {
+        SeaPlane p = new SeaPlane();
+        p.fly();  p.swim();  p.land();
+        System.out.println(p instanceof Flying);
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Flying
+Floating
+Landing
+true
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}l Y}
+\hdr \hc{Relationship} & \hc{Keyword and limit} \\
+class $\to$ class         & \code{extends}, exactly one \\
+class $\to$ interface     & \code{implements}, one or more \\
+interface $\to$ interface & \code{extends}, one or more \\
+interface $\to$ class     & not allowed \\
+\end{tabularx}
+
+% =====================================================================
+\section{Accessing Interface Variables}
+
+Every interface variable is \code{public static final}. It must be initialised where it is declared and can never be changed.
+Access it as \code{InterfaceName.NAME}, or by the bare name inside an implementing class.
+
+\begin{lstlisting}
+interface Config {
+    int TIMEOUT = 30;
+    String APP = "MyApp";
+}
+
+class Server implements Config {
+    void show() {
+        System.out.println(APP + " timeout = " + TIMEOUT);   // inherited name
+        // TIMEOUT = 60;            // ERROR: cannot assign to a final variable
+    }
+}
+
+public class ConstantDemo {
+    public static void main(String[] args) {
+        new Server().show();
+        System.out.println(Config.TIMEOUT);                  // preferred form
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+MyApp timeout = 30
+30
+\end{lstlisting}
+
+\textbf{Name clash:} if a class implements two interfaces that both declare \code{MAX}, using plain \code{MAX} is a
+compile error (\emph{ambiguous}). Write \code{A.MAX} or \code{B.MAX}.
+
+\begin{tipbox}[Constant interfaces]
+Implementing an interface only to borrow its constants is considered poor design. Prefer an \code{enum}, or a
+\code{final} class with \code{static final} fields combined with static import.
+\end{tipbox}
+
+% =====================================================================
+\section{Default, Static and Private Methods}
+
+\subsection{Default Methods (Java 8+)}
+
+A \code{default} method has a body. It lets a new method be added to an interface \emph{without breaking} existing classes,
+which inherit it and may override it.
+
+\begin{lstlisting}
+interface Vehicle {
+    void start();
+    default void honk() { System.out.println("Beep beep!"); }
+}
+class Car implements Vehicle {
+    public void start() { System.out.println("Car started"); }
+    @Override public void honk() { System.out.println("Car: Peeep!"); }
+}
+class Bike implements Vehicle {
+    public void start() { System.out.println("Bike started"); }
+}                                                  // uses the default honk()
+
+public class DefaultDemo {
+    public static void main(String[] args) {
+        new Car().honk();
+        new Bike().honk();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Car: Peeep!
+Beep beep!
+\end{lstlisting}
+
+\subsection{The Diamond Problem}
+
+If two unrelated interfaces supply a default method with the same signature, the class \textbf{must} override it.
+\code{InterfaceName.super.method()} calls a chosen version.
+
+\begin{lstlisting}
+interface A { default void display() { System.out.println("A"); } }
+interface B { default void display() { System.out.println("B"); } }
+
+class C implements A, B {
+    @Override public void display() {
+        A.super.display();
+        B.super.display();
+        System.out.println("C");
+    }
+}
+
+public class DiamondDemo {
+    public static void main(String[] args) { new C().display(); }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+A
+B
+C
+\end{lstlisting}
+
+\begin{examtip}[Conflict resolution order]
+\begin{enumerate}
+  \item \textbf{Class wins:} a method inherited from a superclass beats any interface default.
+  \item \textbf{More specific interface wins:} if \code{B extends A}, then \code{B}'s default beats \code{A}'s.
+  \item Otherwise the class \textbf{must override} the method.
+\end{enumerate}
+\end{examtip}
+
+\subsection{Static Methods (Java 8+)}
+
+A static interface method belongs to the interface itself. It is \textbf{not inherited}, so call it only through the interface name.
+
+\begin{lstlisting}
+interface MathUtils {
+    static int add(int a, int b) { return a + b; }
+}
+
+public class StaticDemo {
+    public static void main(String[] args) {
+        System.out.println(MathUtils.add(10, 5));    // 15
+    }
+}
+\end{lstlisting}
+
+\subsection{Private Methods (Java 9+)}
+
+Private methods share code between default or static methods without exposing it to implementing classes.
+
+\begin{lstlisting}
+interface Logger {
+    default void info(String m)  { log("INFO",  m); }
+    default void error(String m) { log("ERROR", m); }
+    private void log(String level, String m) {
+        System.out.println("[" + level + "] " + m);
+    }
+}
+class App implements Logger { }
+
+public class PrivateDemo {
+    public static void main(String[] args) {
+        App a = new App();
+        a.info("Started");
+        a.error("Disk full");
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+[INFO] Started
+[ERROR] Disk full
+\end{lstlisting}
+
+% =====================================================================
+\section{Functional and Marker Interfaces}
+
+\subsection{Functional Interfaces}
+
+A \textbf{functional interface} has exactly \emph{one} abstract method, so it can be written as a \textbf{lambda expression}.
+\code{@FunctionalInterface} is optional but makes the compiler enforce the rule.
+
+\begin{lstlisting}
+@FunctionalInterface
+interface Calculator { int calculate(int a, int b); }
+
+public class LambdaDemo {
+    public static void main(String[] args) {
+        Calculator add = new Calculator() {          // anonymous class
+            public int calculate(int a, int b) { return a + b; }
+        };
+        Calculator sub = (a, b) -> a - b;            // lambda
+
+        System.out.println(add.calculate(10, 5));
+        System.out.println(sub.calculate(10, 5));
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+15
+5
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}l l l Y}
+\hdr \hc{Interface} & \hc{Input} & \hc{Return} & \hc{Example} \\
+Predicate<T>      & T    & boolean & \code{n -> n \% 2 == 0} \\
+Function<T,R>     & T    & R       & \code{s -> s.length()} \\
+Consumer<T>       & T    & void    & \code{s -> System.out.println(s)} \\
+Supplier<T>       & none & T       & \code{() -> Math.random()} \\
+BiFunction<T,U,R> & T, U & R       & \code{(a, b) -> a + b} \\
+BiPredicate<T,U>  & T, U & boolean & \code{(a, b) -> a > b} \\
+\end{tabularx}
+
+These live in the package \code{java.util.function}.
+
+\subsection{Marker Interfaces}
+
+A \textbf{marker} (tagging) interface has no members. Implementing it tags a class with a property that the JVM, a library or
+your own code can test with \code{instanceof}. Built-in examples are \code{java.io.Serializable} and \code{java.lang.Cloneable}.
+
+\begin{lstlisting}
+interface Auditable { }
+class Employee implements Auditable { }
+
+// if (new Employee() instanceof Auditable) { ... }    // true
+\end{lstlisting}
+
+% =====================================================================
+\section{Interface vs Abstract Class}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{Feature} & \hc{Interface} & \hc{Abstract class} \\
+Inheritance        & A class may implement many & A class may extend only one \\
+Instance fields    & No (constants only) & Yes \\
+Constructors       & No & Yes \\
+Member access      & \code{public} (or \code{private} methods) & Any access level \\
+Method bodies      & \code{default}, \code{static}, \code{private} & Any concrete method \\
+Use when           & Defining a capability (\emph{can-do}) & Sharing state and code (\emph{is-a}) \\
+\end{tabularx}
+
+\begin{lstlisting}
+abstract class Shape {
+    protected final String color;
+    Shape(String color) { this.color = color; }
+    abstract double area();
+}
+interface Resizable { void resize(int factor); }
+
+class Circle extends Shape implements Resizable {
+    private double r;
+    Circle(String color, double r) { super(color); this.r = r; }
+    @Override double area() { return Math.PI * r * r; }
+    @Override public void resize(int f) { r *= f; }
+}
+
+public class CombinedDemo {
+    public static void main(String[] args) {
+        Circle c = new Circle("Red", 1);
+        c.resize(2);
+        System.out.printf("%s %.2f%n", c.color, c.area());
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Red 12.57
+\end{lstlisting}
+
+% =====================================================================
+\section{Introduction to Packages}
+
+A \textbf{package} is a namespace that groups related classes, interfaces and sub-packages, much as folders group files.
+
+\begin{itemize}
+  \item \textbf{Organisation:} related types are kept together.
+  \item \textbf{No name clashes:} \code{java.util.Date} and \code{java.sql.Date} can both exist.
+  \item \textbf{Access protection:} members can be limited to one package.
+  \item \textbf{Reuse:} a package can be shipped as a JAR file.
+\end{itemize}
+
+Packages are either \textbf{built-in} (the Java API) or \textbf{user-defined}.
+
+% =====================================================================
+\section{Java API Packages}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}l l Y}
+\hdr \hc{Package} & \hc{Purpose} & \hc{Key types} \\
+java.lang   & Core language (auto-imported) & \code{String, Math, System, Object, Thread} \\
+java.util   & Utilities, collections        & \code{ArrayList, HashMap, Scanner} \\
+java.io     & Input and output              & \code{File, BufferedReader, PrintWriter} \\
+java.net    & Networking                    & \code{Socket, ServerSocket, URL} \\
+java.awt    & GUI (older toolkit)           & \code{Frame, Button, Graphics} \\
+javax.swing & GUI (Swing)                   & \code{JFrame, JButton, JTable} \\
+java.sql    & Database access               & \code{Connection, Statement, ResultSet} \\
+java.time   & Date and time (Java 8+)       & \code{LocalDate, Duration} \\
+\end{tabularx}
+
+% =====================================================================
+\section{Using System Packages}
+
+\begin{lstlisting}
+import java.util.ArrayList;              // 1. single-type import
+import java.util.*;                      // 2. on-demand import (all types in java.util)
+
+// 3. fully qualified name, no import needed:
+java.time.LocalDate today = java.time.LocalDate.now();
+\end{lstlisting}
+
+\begin{lstlisting}
+import java.util.*;
+
+public class SystemPackageDemo {
+    public static void main(String[] args) {
+        List<String> names = new ArrayList<>(List.of("Charlie", "Alice", "Bob"));
+        Collections.sort(names);
+        System.out.println(names);
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+[Alice, Bob, Charlie]
+\end{lstlisting}
+
+\begin{warnbox}[\code{*} does not include sub-packages]
+\code{import java.util.*;} does \emph{not} import \code{java.util.function.Predicate}. Each package is imported separately.
+Importing does not copy code or make the program larger; it only lets you use short names.
+\end{warnbox}
+
+% =====================================================================
+\section{Naming Conventions}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y >{\ttfamily}l}
+\hdr \hc{Item} & \hc{Convention} & \hc{Example} \\
+Package   & all lowercase, reverse domain name & in.edu.college.cs \\
+Class     & PascalCase noun                    & SavingsAccount \\
+Interface & PascalCase, often an adjective     & Runnable, Comparable \\
+Method    & camelCase verb                     & getBalance \\
+Variable  & camelCase                          & rollNo \\
+Constant  & UPPER\_SNAKE\_CASE                 & MAX\_SIZE \\
+\end{tabularx}
+
+The reverse domain form (\code{com.company.project.module}) keeps names unique across organisations.
+Names beginning with \code{java.} are reserved for the platform.
+
+% =====================================================================
+\section{Creating Packages}
+
+Put a \code{package} statement as the \textbf{first statement} of the file (only comments may come before it).
+The folder path must match the package name.
+
+\begin{lstlisting}[style=work]
+src/
+  com/
+    mycompany/
+      student/
+        Student.java
+      app/
+        Main.java
+\end{lstlisting}
+
+\textbf{File \code{src/com/mycompany/student/Student.java}}
+
+\begin{lstlisting}
+package com.mycompany.student;
+
+public class Student {
+    private final int rollNo;
+    private final String name;
+
+    public Student(int rollNo, String name) {
+        this.rollNo = rollNo;
+        this.name = name;
+    }
+    public void display() {
+        System.out.println("Roll: " + rollNo + ", Name: " + name);
+    }
+}
+\end{lstlisting}
+
+A file without a \code{package} statement belongs to the \textbf{unnamed (default) package}. This suits small practice
+programs only: classes in a named package cannot import from it.
+
+% =====================================================================
+\section{Accessing and Using a Package}
+
+\textbf{File \code{src/com/mycompany/app/Main.java}}
+
+\begin{lstlisting}
+package com.mycompany.app;
+
+import com.mycompany.student.Student;
+
+public class Main {
+    public static void main(String[] args) {
+        new Student(101, "Alice").display();
+    }
+}
+\end{lstlisting}
+
+\textbf{Compile and run}, starting in the project folder (the parent of \code{src}):
+
+\begin{lstlisting}[style=shell]
+javac -d out src/com/mycompany/student/*.java src/com/mycompany/app/*.java
+java -cp out com.mycompany.app.Main
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Roll: 101, Name: Alice
+\end{lstlisting}
+
+\begin{itemize}
+  \item \code{-d out} writes the \code{.class} files into \code{out/}, creating the package folders.
+  \item \code{-cp} (or the \code{CLASSPATH} variable) lists where to search for classes.
+  \item Run a class by its \textbf{fully qualified name}, using dots, without \code{.class}.
+\end{itemize}
+
+% =====================================================================
+\section{Adding a Class to a Package}
+
+To add a class to an existing package, create a new file with the \emph{same} \code{package} statement in the matching folder.
+A source file can have only one \code{public} top-level type, so each public class gets its own file.
+
+\textbf{File \code{src/com/mycompany/student/GraduateStudent.java}}
+
+\begin{lstlisting}
+package com.mycompany.student;
+
+public class GraduateStudent extends Student {   // same package: no import needed
+    public GraduateStudent(int rollNo, String name) { super(rollNo, name); }
+}
+\end{lstlisting}
+
+Recompile the package and every class that imports it with \code{*} can now use \code{GraduateStudent}; no existing source changes.
+
+% =====================================================================
+\section{Hiding Classes}
+
+\subsection{Package-Private Classes}
+
+A top-level class declared \emph{without} \code{public} is \textbf{hidden}: only its own package can use it,
+even if another file imports the package with \code{*}.
+
+\begin{lstlisting}
+package p1;
+
+public class X { }      // file X.java: visible everywhere
+\end{lstlisting}
+\begin{lstlisting}
+package p1;
+
+class Y { }             // file Y.java: visible only inside p1
+\end{lstlisting}
+\begin{lstlisting}
+import p1.*;
+
+public class Test {
+    X a;                // OK
+    // Y b;             // ERROR: Y is not public in p1
+}
+\end{lstlisting}
+
+This hides helper classes, so they can be changed later without affecting users of the package.
+
+\subsection{Resolving Name Clashes}
+
+If two on-demand imports both contain a class with the same name, using the short name is ambiguous.
+A single-type import, or the fully qualified name, settles it.
+
+\begin{lstlisting}
+import java.util.*;
+import java.sql.*;
+import java.util.Date;          // single-type import wins over *
+
+// Date d;                      // means java.util.Date
+// java.sql.Date s;             // the other one, by full name
+\end{lstlisting}
+
+% =====================================================================
+\section{Static Import}
+
+\code{import static} (Java 5+) lets you use static fields and methods without the class name.
+
+\begin{lstlisting}
+import static java.lang.Math.*;
+import static java.lang.System.out;
+
+public class StaticImportDemo {
+    public static void main(String[] args) {
+        out.println(sqrt(16));               // Math.sqrt
+        out.println(pow(2, 3));              // Math.pow
+        out.println(max(PI, 3));             // Math.max, Math.PI
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+4.0
+8.0
+3.141592653589793
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{Feature} & \hc{\texttt{import}} & \hc{\texttt{import static}} \\
+Imports  & Types (classes, interfaces) & Static members \\
+Example  & \code{import java.util.List;} & \code{import static java.lang.Math.PI;} \\
+Then use & \code{List} instead of \code{java.util.List} & \code{PI} instead of \code{Math.PI} \\
+\end{tabularx}
+
+\begin{warnbox}[Use sparingly]
+Too many static imports hide where a name comes from. The order of words is \code{import static}, never \code{static import}.
+\end{warnbox}
+
+% =====================================================================
+\section{Access Protection in Packages}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y Y Y}
+\hdr \hc{Modifier} & \hc{Same class} & \hc{Same package} & \hc{Subclass elsewhere} & \hc{Anywhere} \\
+private             & Yes & No  & No  & No \\
+default (none)      & Yes & Yes & No  & No \\
+protected           & Yes & Yes & Yes & No \\
+public              & Yes & Yes & Yes & Yes \\
+\end{tabularx}
+
+\textbf{File \code{p1/Parent.java}}
+\begin{lstlisting}
+package p1;
+
+public class Parent {
+    private   int a = 1;
+              int b = 2;
+    protected int c = 3;
+    public    int d = 4;
+}
+\end{lstlisting}
+
+\textbf{File \code{p2/Child.java}}
+\begin{lstlisting}
+package p2;
+
+import p1.Parent;
+
+public class Child extends Parent {
+    void test(Child ch, Parent pa) {
+        int x = c + d;        // OK: inherited protected and public
+        int y = ch.c;         // OK: reference of type Child
+        // int z = pa.c;      // ERROR: protected, through a Parent reference
+        // int w = b;         // ERROR: package access
+    }
+}
+\end{lstlisting}
+
+\begin{examtip}[The \code{protected} subtlety]
+Outside the package, a subclass can reach a \code{protected} instance member only through itself or a reference of its own
+type (or a subtype), not through a plain superclass reference.
+\end{examtip}
+
+% =====================================================================
+\section{JAR Files}
+
+A \textbf{JAR} (Java ARchive) is a ZIP-format file that bundles \code{.class} files and resources.
+
+\begin{lstlisting}[style=shell]
+jar cf mylib.jar -C out .                          # create from the out/ folder
+jar tf mylib.jar                                   # list contents
+jar cfe app.jar com.mycompany.app.Main -C out .    # executable JAR
+java -jar app.jar                                  # run it
+
+javac -cp mylib.jar MyProgram.java                 # use a library
+java -cp mylib.jar:. MyProgram                     # Linux / macOS
+java -cp "mylib.jar;." MyProgram                   # Windows
+\end{lstlisting}
+
+The \code{e} option records the \code{Main-Class} entry in the manifest (\code{META-INF/MANIFEST.MF}).
+
+% =====================================================================
+\section{Complete Example: Banking System}
+
+An interface, an abstract class and a concrete class spread over three packages.
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}l Y}
+\hdr \hc{Package} & \hc{Contents} \\
+com.bank.model   & \code{Transactable}, \code{Account}, \code{SavingsAccount} \\
+com.bank.service & \code{BankService} \\
+com.bank.main    & \code{BankingApp} (entry point) \\
+\end{tabularx}
+
+\begin{lstlisting}
+// com/bank/model/Transactable.java
+package com.bank.model;
+
+public interface Transactable {
+    void deposit(double amount);
+    boolean withdraw(double amount);      // false if refused
+}
+\end{lstlisting}
+
+\begin{lstlisting}
+// com/bank/model/Account.java
+package com.bank.model;
+
+public abstract class Account implements Transactable {
+    private final int accountNo;
+    private final String holder;
+    protected double balance;
+
+    protected Account(int accountNo, String holder, double balance) {
+        this.accountNo = accountNo;
+        this.holder = holder;
+        this.balance = balance;
+    }
+    public int getAccountNo() { return accountNo; }
+
+    @Override public void deposit(double amount) {
+        if (amount > 0) balance += amount;
+    }
+    public void display() {
+        System.out.printf("%d | %s | %.2f%n", accountNo, holder, balance);
+    }
+}
+\end{lstlisting}
+
+\begin{lstlisting}
+// com/bank/model/SavingsAccount.java
+package com.bank.model;
+
+public class SavingsAccount extends Account {
+    public SavingsAccount(int no, String holder, double balance) {
+        super(no, holder, balance);
+    }
+    @Override public boolean withdraw(double amount) {
+        if (amount <= 0 || amount > balance) return false;
+        balance -= amount;
+        return true;
+    }
+}
+\end{lstlisting}
+
+\begin{lstlisting}
+// com/bank/service/BankService.java
+package com.bank.service;
+
+import com.bank.model.Account;
+import java.util.*;
+
+public class BankService {
+    private final Map<Integer, Account> accounts = new LinkedHashMap<>();
+
+    public void add(Account a) { accounts.put(a.getAccountNo(), a); }
+
+    public boolean transfer(int fromNo, int toNo, double amount) {
+        Account from = accounts.get(fromNo), to = accounts.get(toNo);
+        if (from == null || to == null || !from.withdraw(amount)) return false;
+        to.deposit(amount);
+        return true;
+    }
+    public void displayAll() { accounts.values().forEach(Account::display); }
+}
+\end{lstlisting}
+
+\begin{lstlisting}
+// com/bank/main/BankingApp.java
+package com.bank.main;
+
+import com.bank.model.SavingsAccount;
+import com.bank.service.BankService;
+
+public class BankingApp {
+    public static void main(String[] args) {
+        BankService bank = new BankService();
+        bank.add(new SavingsAccount(1, "Alice", 5000));
+        bank.add(new SavingsAccount(2, "Bob", 3000));
+
+        System.out.println(bank.transfer(1, 2, 1500));
+        System.out.println(bank.transfer(2, 1, 9000));
+        bank.displayAll();
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+true
+false
+1 | Alice | 3500.00
+2 | Bob | 4500.00
+\end{lstlisting}
+
+% =====================================================================
+\section{Quick Reference -- Module 3}
+
+\subsection{Syntax at a Glance}
+
+\begin{lstlisting}[style=shell]
+package com.company.pkg;                    // 1st: package (at most one)
+import java.util.*;                         // 2nd: imports
+import static java.lang.Math.*;
+public class Name extends Base              // 3rd: types
+                  implements I1, I2 { }
+interface I3 extends I1, I2 { }
+\end{lstlisting}
+
+\subsection{Points to Remember}
+
+\begin{examtip}
+\begin{itemize}
+  \item Interface variables are \code{public static final}; abstract methods are \code{public abstract}.
+  \item Implementing methods must be \code{public}.
+  \item \code{implements}: class to interface. \code{extends}: class to class, or interface to interface(s).
+  \item Static interface methods are not inherited; default methods are.
+  \item A functional interface has one abstract method; a marker interface has none.
+  \item The \code{package} statement comes first, and folders must match the package name.
+  \item \code{java.lang} is imported automatically; \code{*} does not include sub-packages.
+  \item A non-\code{public} top-level class is hidden from other packages.
+\end{itemize}
+\end{examtip}
+
+\subsection{Frequently Asked Questions}
+
+\begin{enumerate}
+  \item What is an interface? How is it defined and implemented?
+  \item Differentiate between an interface and an abstract class.
+  \item How does Java support multiple inheritance? Explain the diamond problem.
+  \item Can one interface extend another? Give an example.
+  \item How are interface variables accessed? Can they be modified?
+  \item What are default, static and private interface methods?
+  \item What are functional and marker interfaces?
+  \item What is a package? Give its advantages and name five Java API packages.
+  \item Explain the steps to create, compile and use a user-defined package.
+  \item How do you add a class to a package, and how do you hide one?
+  \item Differentiate between \code{import} and \code{import static}.
+  \item Explain access protection across packages.
+\end{enumerate}
+
+\begin{center}\color{gray}\small --- End of Module 3: Interfaces and Packages ---\end{center}
+
+\end{document}

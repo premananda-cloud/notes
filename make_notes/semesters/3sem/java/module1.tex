@@ -1,0 +1,1284 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+
+\begin{document}
+
+\moduletitle{1}{An Overview of Java}{%
+  Object-oriented programming \textbullet\ first programs \textbullet\ control statements \textbullet\ blocks \textbullet\ lexical issues \textbullet\
+  class libraries \textbullet\ data types, variables and arrays \textbullet\ type conversion \textbullet\ strings \textbullet\
+  operators and precedence \textbullet\ selection, iteration and jump statements}
+
+\tableofcontents
+\clearpage
+
+% =====================================================================
+\section{Object-Oriented Programming Paradigm}
+
+A \textbf{programming paradigm} is a fundamental style of programming that guides how code is structured and written.
+Java is built around the \textbf{object-oriented} paradigm.
+
+\subsection{Procedural vs Object-Oriented Programming}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{Feature} & \hc{Procedural} & \hc{Object-Oriented} \\
+Program division  & Functions / procedures & Objects \\
+Data security     & Low (data is often global) & High (encapsulation, data hiding) \\
+Approach          & Top-down & Bottom-up \\
+Data movement     & Data moves freely between functions & Data is bound inside objects \\
+Reusability       & Limited & High (inheritance, polymorphism) \\
+Real-world model  & Difficult & Natural and intuitive \\
+Examples          & C, Pascal, FORTRAN & Java, C++, Python, C\# \\
+\end{tabularx}
+
+\subsection{The Four Pillars of OOP}
+
+\subsubsection{Encapsulation}
+Wrapping data (variables) and code (methods) into one unit, and \emph{hiding} the internal state from the outside world.
+Only a public interface is exposed.
+
+\begin{lstlisting}
+class BankAccount {
+    private double balance;                  // hidden data
+
+    public void deposit(double amount) {     // public interface
+        if (amount > 0) balance += amount;
+    }
+    public double getBalance() { return balance; }
+}
+\end{lstlisting}
+
+\subsubsection{Inheritance}
+One class acquires the fields and methods of another using \code{extends}. This promotes code reuse.
+
+\begin{lstlisting}
+class Animal {
+    void eat() { System.out.println("Eating..."); }
+}
+class Dog extends Animal {                   // Dog inherits eat()
+    void bark() { System.out.println("Barking..."); }
+}
+\end{lstlisting}
+
+\subsubsection{Polymorphism}
+``One name, many forms.'' Objects of different classes can be treated as a common type.
+
+\begin{itemize}
+  \item \textbf{Compile-time polymorphism} -- method \emph{overloading}: same name, different parameter lists in the same class.
+  \item \textbf{Runtime polymorphism} -- method \emph{overriding}: a subclass gives its own implementation of a superclass method.
+\end{itemize}
+
+\begin{lstlisting}
+class Calculator {                           // Overloading
+    int    add(int a, int b)       { return a + b; }
+    double add(double a, double b) { return a + b; }
+}
+class Animal { void sound() { System.out.println("Animal makes sound"); } }
+class Cat extends Animal {                   // Overriding
+    @Override void sound() { System.out.println("Meow"); }
+}
+\end{lstlisting}
+
+\subsubsection{Abstraction}
+Hiding complex implementation details and showing only the essential features: \emph{what} an object does, not \emph{how}.
+
+\begin{lstlisting}
+abstract class Vehicle {
+    abstract void start();                   // what it does (not how)
+}
+class Car extends Vehicle {
+    void start() { System.out.println("Car starts with key"); }   // how
+}
+\end{lstlisting}
+
+\begin{examtip}
+Encapsulation = \emph{hiding data}; Abstraction = \emph{hiding complexity}.
+Overloading is resolved at \emph{compile time}; overriding at \emph{runtime}.
+\end{examtip}
+
+% =====================================================================
+\section{A First Simple Program}
+
+\begin{lstlisting}
+// File: HelloWorld.java
+public class HelloWorld {
+    public static void main(String[] args) {
+        System.out.println("Hello, World!");
+    }
+}
+\end{lstlisting}
+
+\subsection{Program Explanation}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily\small}l Y}
+\hdr \hc{Part} & \hc{Meaning} \\
+public class HelloWorld & \code{public} is an access modifier (visible everywhere); \code{class} declares a class.
+   A \code{public} class must be saved in a file with the \emph{same name}: \code{HelloWorld.java}. \\
+public & Access modifier: the JVM must be able to call \code{main} from outside the class. \\
+static & \code{main} belongs to the class, so it runs without creating an object. \\
+void & Return type: \code{main} returns nothing. \\
+main & Entry point of every Java application. \\
+String[] args & Command-line arguments, stored as an array of strings. \\
+System.out.println & \code{System} class, \code{out} standard-output stream, \code{println} prints text plus a newline. \\
+\end{tabularx}
+
+\subsection{Compilation and Execution}
+
+\begin{lstlisting}[style=shell]
+javac HelloWorld.java     # compile -> creates HelloWorld.class (bytecode)
+java HelloWorld           # run the bytecode on the JVM
+
+Hello, World!
+\end{lstlisting}
+
+\begin{notebox}[How Java runs]
+Source (\code{.java}) $\xrightarrow{\text{javac}}$ bytecode (\code{.class}) $\xrightarrow{\text{JVM}}$ machine code.
+Bytecode is platform independent -- this is why Java is ``write once, run anywhere''.
+\end{notebox}
+
+\subsection{Another Simple Program}
+
+\begin{lstlisting}
+public class SimpleProgram {
+    public static void main(String[] args) {
+        int number = 10;                     // declaration + initialisation
+        String message = "Welcome to Java";
+
+        System.out.println("Number: " + number);
+        System.out.println("Message: " + message);
+
+        int sum = number + 5;                // arithmetic
+        System.out.println("Sum: " + sum);
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Number: 10
+Message: Welcome to Java
+Sum: 15
+\end{lstlisting}
+
+% =====================================================================
+\section{A Second Short Program}
+
+This program reads values from the \textbf{command line}. Every argument arrives in \code{args} as a \code{String},
+so numbers must be converted with \code{Integer.parseInt()}.
+
+\begin{lstlisting}
+public class SecondProgram {
+    public static void main(String[] args) {
+        if (args.length > 0)
+            System.out.println("Hello, " + args[0] + "!");
+        else
+            System.out.println("Hello, User!");
+
+        if (args.length >= 3) {
+            int a = Integer.parseInt(args[1]);
+            int b = Integer.parseInt(args[2]);
+            System.out.println("Sum: " + (a + b));
+        }
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=shell]
+java SecondProgram Alice 10 20
+
+Hello, Alice!
+Sum: 30
+\end{lstlisting}
+
+\begin{warnbox}[Common mistake]
+\code{args[0]} is the \emph{first argument after the class name}, not the class name itself.
+Parsing a non-numeric string such as \code{"Alice"} with \code{Integer.parseInt} throws a \code{NumberFormatException}.
+\end{warnbox}
+
+% =====================================================================
+\section{Two Control Statements}
+
+The two most basic control statements are \code{if} and \code{for}. Full treatment is in
+Sections~\ref{sec:selection}--\ref{sec:jump}; here is a first look.
+
+\begin{lstlisting}
+public class ControlIntro {
+    public static void main(String[] args) {
+        int marks = 85;
+        if (marks >= 90)      System.out.println("Grade: A");
+        else if (marks >= 80) System.out.println("Grade: B");
+        else                  System.out.println("Grade: C or lower");
+
+        for (int i = 1; i <= 5; i++) {       // init; condition; update
+            System.out.print(i + " ");
+        }
+    }
+}
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Grade: B
+1 2 3 4 5
+\end{lstlisting}
+
+% =====================================================================
+\section{Using Blocks of Code}
+
+A \textbf{block} is a group of statements enclosed in \code{\{ \}}. A variable declared in a block exists only
+inside that block (its \emph{scope}).
+
+\begin{lstlisting}
+public class BlockDemo {
+    public static void main(String[] args) {
+        int x = 10;
+        {                                    // simple block
+            int y = 20;                      // y exists only here
+            System.out.println("x = " + x + ", y = " + y);
+        }
+        // System.out.println(y);            // ERROR: y not accessible
+
+        if (x > 0) {                         // block in if
+            int square = x * x;
+            System.out.println("Square: " + square);
+        }
+        for (int i = 1; i <= 3; i++) {       // block in loop
+            int cube = i * i * i;
+            System.out.println("Cube of " + i + " = " + cube);
+        }
+    }
+}
+\end{lstlisting}
+
+\begin{notebox}
+Inner blocks can see variables of enclosing blocks, but not the other way round.
+Unlike C/C++, Java does \emph{not} allow an inner block to redeclare a local variable of the same name as one in an enclosing block.
+\end{notebox}
+
+% =====================================================================
+\section{Lexical Issues (Tokens)}
+
+A Java program is made of \textbf{tokens} -- the smallest elements the compiler recognises -- plus whitespace and comments.
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y >{\ttfamily\small}l}
+\hdr \hc{Token type} & \hc{Description} & \hc{Example} \\
+Keywords    & Reserved words with fixed meaning & int, if, class \\
+Identifiers & Names chosen by the programmer & studentAge \\
+Literals    & Constant values & 42, 3.14, 'A', "Hi", true \\
+Operators   & Symbols that perform operations & +, *, == \\
+Separators  & Punctuation that structures code & ( ) \{ \} [ ] ; , . \\
+\end{tabularx}
+
+\subsection{Java Keywords}
+
+Java has about 50 reserved keywords. \code{const} and \code{goto} are reserved but never used.
+\code{true}, \code{false} and \code{null} are literals that are also reserved.
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y}
+\hdr \hc{Category} & \hc{Keywords} \\
+Data types        & byte, short, int, long, float, double, char, boolean \\
+Flow control      & if, else, switch, case, default, for, while, do, break, continue, return \\
+Object oriented   & class, interface, extends, implements, new, this, super, instanceof \\
+Access modifiers  & public, private, protected \\
+Exceptions        & try, catch, finally, throw, throws \\
+Class related     & static, final, abstract, synchronized, volatile, transient, native \\
+Packages          & package, import \\
+Other             & void, enum, assert, strictfp \\
+Unused            & const, goto \\
+\end{tabularx}
+
+\subsection{Identifier Rules}
+
+\begin{itemize}
+  \item May contain letters, digits, underscore \code{\_} and dollar sign \code{\$}.
+  \item Must \emph{not} start with a digit.
+  \item Must not be a keyword. No spaces or other symbols (e.g.\ \code{-}, \code{@}).
+  \item Case-sensitive: \code{count} and \code{Count} are different.
+\end{itemize}
+
+\begin{lstlisting}
+int age = 25;            int _value = 10;         int $price = 100;
+int studentAge1 = 20;    int my_name = 30;
+
+// Invalid:
+// int 1stNumber = 10;   // starts with a digit
+// int my-name   = 20;   // hyphen not allowed
+// int class     = 30;   // keyword
+// int @value    = 40;   // illegal character
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y >{\ttfamily\small}l}
+\hdr \hc{Element} & \hc{Convention} & \hc{Example} \\
+Variables, methods & camelCase & studentName, calculateTotal() \\
+Classes, interfaces & PascalCase & StudentRecord \\
+Constants & UPPER\_SNAKE\_CASE & MAX\_VALUE \\
+Packages & lowercase & com.example.app \\
+\end{tabularx}
+
+% =====================================================================
+\section{The Java Class Libraries}
+
+Java ships with a large library of ready-made classes organised into \textbf{packages}.
+\code{java.lang} is imported automatically; everything else needs an \code{import}.
+
+\begin{lstlisting}
+import java.util.*;      // Scanner, ArrayList, HashMap
+import java.io.*;        // input / output
+import java.time.*;      // date and time API
+import java.math.*;      // BigInteger, BigDecimal
+import java.net.*;       // networking
+import java.sql.*;       // database connectivity
+
+public class ClassLibrariesDemo {
+    public static void main(String[] args) {
+        String str = "Hello";                         // java.lang (no import)
+        System.out.println(str.length());
+        double r = Math.sqrt(25);
+
+        Scanner sc = new Scanner(System.in);          // java.util
+        ArrayList<String> list = new ArrayList<>();
+        HashMap<String, Integer> map = new HashMap<>();
+
+        LocalDate today = LocalDate.now();            // java.time
+        BigInteger big = new BigInteger("12345678901234567890");   // java.math
+        BigDecimal precise = new BigDecimal("99.99");
+        System.out.println("Today: " + today);
+        sc.close();
+    }
+}
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily\small}l >{\ttfamily\small}l Y}
+\hdr \hc{Class} & \hc{Package} & \hc{Purpose} \\
+String        & java.lang & String manipulation \\
+StringBuilder & java.lang & Mutable strings \\
+Math          & java.lang & Mathematical functions \\
+System        & java.lang & System operations (I/O streams, time) \\
+Scanner       & java.util & Input parsing \\
+ArrayList     & java.util & Dynamic array \\
+HashMap       & java.util & Key--value pairs \\
+File          & java.io   & File operations \\
+BufferedReader& java.io   & Efficient reading \\
+\end{tabularx}
+
+% =====================================================================
+\section{Java Is a Strongly Typed Language}
+
+Every variable must have a \textbf{declared type}, and the compiler strictly checks type compatibility.
+Errors are caught at compile time rather than at runtime.
+
+\begin{lstlisting}
+int number = 10;
+// number = "Hello";      // ERROR: cannot assign String to int
+double pi = 3.14;
+// pi = true;             // ERROR: cannot assign boolean to double
+String name = "Alice";
+// name = 123;            // ERROR: cannot assign int to String
+
+int result = 10 + 20;          // int + int       = int
+double result2 = 10 + 3.14;    // int + double    = double
+
+double d = 10.5;
+int i = (int) d;               // narrowing needs an explicit cast
+\end{lstlisting}
+
+% =====================================================================
+\section{Primitive Data Types}
+
+Java has \textbf{8 primitive types}. They hold their value directly (not as objects).
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\ttfamily}l l Y >{\ttfamily}l >{\ttfamily}l}
+\hdr \hc{Type} & \hc{Size} & \hc{Range} & \hc{Default} & \hc{Example} \\
+byte    & 1 byte  & $-128$ to $127$ & 0 & byte b = 100; \\
+short   & 2 bytes & $-32{,}768$ to $32{,}767$ & 0 & short s = 1000; \\
+int     & 4 bytes & $-2^{31}$ to $2^{31}-1$ ($\approx\pm2.1\times10^{9}$) & 0 & int i = 50000; \\
+long    & 8 bytes & $-2^{63}$ to $2^{63}-1$ & 0L & long l = 100000L; \\
+float   & 4 bytes & $\approx\pm1.4\times10^{-45}$ to $\pm3.4\times10^{38}$ (about 7 digits) & 0.0f & float f = 3.14f; \\
+double  & 8 bytes & $\approx\pm4.9\times10^{-324}$ to $\pm1.8\times10^{308}$ (about 15 digits) & 0.0d & double d = 3.14; \\
+char    & 2 bytes & $0$ to $65{,}535$ (Unicode, UTF-16) & '$\backslash$u0000' & char c = 'A'; \\
+boolean & 1 bit$^*$ & true / false & false & boolean b = true; \\
+\end{tabularx}
+\end{center}
+
+{\small $^*$ The boolean ``size'' is not precisely defined by the language; it represents one bit of information.}
+
+\begin{warnbox}[Defaults apply only to fields]
+The default values above are given to \emph{instance and static variables}. \textbf{Local variables get no default}:
+using one before assigning it is a compile-time error.
+\end{warnbox}
+
+\subsection{Integer Literals}
+
+\begin{lstlisting}
+int decimal = 42;                // base 10
+int binary  = 0b101010;          // base 2,  prefix 0b / 0B   (= 42)
+int octal   = 052;               // base 8,  prefix 0         (= 42)
+int hex     = 0x2A;              // base 16, prefix 0x / 0X   (= 42)
+
+int  million    = 1_000_000;     // underscores for readability (Java 7+)
+long creditCard = 1234_5678_9012_3456L;
+
+long  big = 9000000000L;         // L suffix required beyond int range
+float pi  = 3.14f;               // f suffix required for float
+double d  = 3.14;                // d suffix optional
+\end{lstlisting}
+
+\subsection{Floating-Point Literals}
+
+\begin{lstlisting}
+double d1 = 3.14;
+double d2 = .5;                  // 0.5
+double s1 = 1.23e4;              // 1.23 x 10^4  = 12300.0
+double s2 = 1.23E-4;             // 1.23 x 10^-4 = 0.000123
+
+System.out.println(10.0 / 0);    // Infinity
+System.out.println(0.0 / 0);     // NaN (Not a Number)
+\end{lstlisting}
+
+\subsection{Character Literals}
+
+A \code{char} is a 16-bit Unicode value and can also be used as an integer.
+
+\begin{lstlisting}
+char c1 = 'A';   char c2 = '9';   char c3 = '$';
+char omega = '\u03A9';           // Unicode escape: Greek Omega
+
+int code = 'A';                  // 65
+char letter = 'A';
+letter++;                        // 'B'
+\end{lstlisting}
+
+\begin{center}
+\begin{tabular}{>{\ttfamily}l l @{\hspace{2em}} >{\ttfamily}l l}
+\hdr \hc{Escape} & \hc{Meaning} & \hc{Escape} & \hc{Meaning} \\
+\textbackslash n & Newline & \textbackslash' & Single quote \\
+\textbackslash t & Tab & \textbackslash" & Double quote \\
+\textbackslash r & Carriage return & \textbackslash\textbackslash & Backslash \\
+\textbackslash b & Backspace & \textbackslash f & Form feed \\
+\end{tabular}
+\end{center}
+
+\subsection{Boolean Literals}
+
+Only \code{true} and \code{false}. Unlike C/C++, \code{0} and \code{1} are \emph{not} booleans.
+
+\begin{lstlisting}
+boolean isJavaFun = true;
+int a = 10, b = 20;
+boolean isGreater = a > b;                 // false
+boolean result    = (a < b) && (b > 0);    // true
+// boolean wrong = 1;                      // ERROR
+\end{lstlisting}
+
+% =====================================================================
+\section{Variables}
+
+\subsection{Declaration and Initialisation}
+
+\begin{lstlisting}
+int age;                         // declaration
+age = 25;                        // initialisation / assignment
+String name = "John Doe";        // declare + initialise together
+int a, b, c;                     // several of one type
+int x = 1, y = 2, z = 3;
+age = 26;                        // variables can be reassigned
+\end{lstlisting}
+
+\subsection{Variable Scope}
+
+\begin{lstlisting}
+public class ScopeDemo {
+    int instanceVar = 10;               // instance variable (one per object)
+    static int staticVar = 20;          // static / class variable (shared)
+
+    public void method1() {
+        int localVar = 30;              // local variable (this method only)
+        System.out.println(instanceVar + " " + staticVar + " " + localVar);
+    }
+    public void method2() {
+        // System.out.println(localVar);   // ERROR: out of scope
+        if (true) {
+            int blockVar = 40;              // block scope
+        }
+        // System.out.println(blockVar);   // ERROR
+        for (int i = 0; i < 5; i++) { }
+        // System.out.println(i);          // ERROR: loop variable
+    }
+}
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{Kind} & \hc{Declared} & \hc{Lifetime} \\
+Local    & Inside a method or block & Until the block ends \\
+Instance & In a class, outside methods & As long as the object exists \\
+Static   & In a class, with \code{static} & As long as the class is loaded \\
+\end{tabularx}
+
+% =====================================================================
+\section{Type Conversion and Casting}
+
+\subsection{Implicit (Widening) Conversion}
+
+Automatic and safe: a smaller type is converted to a larger one.
+
+\begin{lstlisting}[style=work]
+byte -> short -> int -> long -> float -> double
+              char  -> int
+\end{lstlisting}
+
+\begin{lstlisting}
+byte b = 100;
+short s = b;       int i = s;       long l = i;
+float f = l;       // long -> float: allowed, but may lose precision
+double d = f;
+
+char ch = 'A';
+int code = ch;     // 65
+\end{lstlisting}
+
+\subsection{Explicit (Narrowing) Conversion}
+
+A cast \code{(type)} is required because data may be lost.
+
+\begin{lstlisting}
+double d = 100.99;
+float f = (float) d;
+long  l = (long) f;        // truncates the decimal part -> 100
+int   i = (int) l;
+short s = (short) i;
+byte  b = (byte) s;
+
+int large = 300;
+byte small = (byte) large; // 300 does not fit: 300 - 256 = 44
+System.out.println(small); // 44
+\end{lstlisting}
+
+\begin{warnbox}[Casting truncates]
+Casting a floating-point value to an integer \emph{truncates} (it does not round): \code{(int) 100.99} is \code{100}.
+Casting an out-of-range integer keeps only the low-order bits.
+\end{warnbox}
+
+\subsection{Automatic Type Promotion in Expressions}
+
+\begin{enumerate}
+  \item \code{byte}, \code{short} and \code{char} are promoted to \code{int}.
+  \item If one operand is \code{long}, the whole expression is \code{long}.
+  \item If one operand is \code{float}, the whole expression is \code{float}.
+  \item If one operand is \code{double}, the whole expression is \code{double}.
+\end{enumerate}
+
+\begin{lstlisting}
+byte b = 10;  short s = 20;  char c = 30;
+int r1 = b + s + c;               // all promoted to int  -> 60
+
+byte b2 = 42;  char c2 = 'a';  short s2 = 1024;
+int i2 = 50000;  float f2 = 5.67f;  double d2 = .1234;
+double result = (f2 * b2) + (i2 / c2) - (d2 * s2);
+//               float       int         double
+//  float + int -> float;  float - double -> double
+
+byte b3 = 50, b4 = 100;
+// byte sum = b3 + b4;             // ERROR: b3 + b4 is an int
+byte sum = (byte) (b3 + b4);       // cast needed; 150 overflows -> -106
+\end{lstlisting}
+
+\begin{notebox}[Why \code{byte + byte} is an \code{int}]
+Arithmetic never happens on \code{byte}/\code{short}/\code{char}; they are promoted to \code{int} first.
+So the result must be cast back, and a value outside $-128..127$ wraps around ($50+100 = 150 \to -106$).
+\end{notebox}
+
+% =====================================================================
+\section{Arrays}
+
+An array is an \textbf{object} that holds a fixed number of values of the \emph{same type}. Its size cannot change
+after creation; elements are indexed from \code{0}.
+
+\subsection{One-Dimensional Arrays}
+
+\begin{lstlisting}
+int[] numbers = new int[5];                 // 5 elements, all 0
+int[] scores  = {85, 90, 75, 88, 92};       // initialiser list
+int[] values  = new int[]{10, 20, 30, 40, 50};
+
+numbers[0] = 10;
+System.out.println(numbers.length);         // 5  (field, no parentheses)
+
+for (int i = 0; i < scores.length; i++)     // index loop
+    System.out.println("scores[" + i + "] = " + scores[i]);
+for (int score : scores)                    // for-each loop
+    System.out.print(score + " ");
+
+int min = scores[0], max = scores[0];
+for (int s : scores) {
+    if (s < min) min = s;
+    if (s > max) max = s;
+}
+double average = (double) 430 / scores.length;   // cast avoids integer division
+\end{lstlisting}
+
+\begin{warnbox}
+Accessing an index outside \code{0 .. length-1} throws \code{ArrayIndexOutOfBoundsException}.
+\end{warnbox}
+
+\subsection{Multidimensional Arrays}
+
+\begin{lstlisting}
+int[][] matrix = { {1, 2, 3}, {4, 5, 6}, {7, 8, 9} };
+for (int i = 0; i < matrix.length; i++) {
+    for (int j = 0; j < matrix[i].length; j++)
+        System.out.print(matrix[i][j] + " ");
+    System.out.println();
+}
+
+int[][] table = new int[3][4];              // 3 rows x 4 columns
+
+int[][] jagged = new int[3][];              // rows of different lengths
+jagged[0] = new int[]{1};
+jagged[1] = new int[]{2, 3};
+jagged[2] = new int[]{4, 5, 6};
+
+int[][][] cube = new int[2][3][4];          // 3-D array
+String[] names = new String[3];             // array of objects (references)
+\end{lstlisting}
+
+\subsection{Array Utilities (\code{java.util.Arrays})}
+
+\begin{lstlisting}
+import java.util.Arrays;
+
+int[] numbers = {5, 2, 8, 1, 9, 3, 7, 4, 6};
+Arrays.sort(numbers);                                 // [1, 2, ..., 9]
+int index = Arrays.binarySearch(numbers, 7);          // array must be sorted -> 6
+int[] copy    = Arrays.copyOf(numbers, numbers.length);
+int[] partial = Arrays.copyOfRange(numbers, 2, 6);    // indices 2..5
+int[] filled  = new int[5];
+Arrays.fill(filled, 10);
+System.out.println(Arrays.toString(numbers));
+System.out.println(Arrays.equals(copy, numbers));     // true
+
+int[][] m = {{1, 2}, {3, 4}};
+System.out.println(Arrays.deepToString(m));           // [[1, 2], [3, 4]]
+\end{lstlisting}
+
+% =====================================================================
+\section{A Few Words About Strings}
+
+A \code{String} is an \textbf{object}, not a primitive. Strings are \textbf{immutable}: every operation that seems to
+change one actually creates a new \code{String}.
+
+\begin{lstlisting}
+String str1 = "Hello";                 // literal (stored in the string pool)
+String str2 = new String("World");     // new object on the heap
+String str3 = "Hello";                 // reuses the pooled object
+
+System.out.println(str1 == str3);          // true   (same object)
+System.out.println(str1 == str2);          // false  (different objects)
+System.out.println(str1.equals("Hello"));  // true   (compares contents)
+\end{lstlisting}
+
+\begin{examtip}
+Use \code{.equals()} to compare string \emph{contents}; \code{==} compares \emph{references}.
+\end{examtip}
+
+\subsection{Common String Methods}
+
+\begin{lstlisting}
+String text = "Java Programming";
+text.length()                  // 16
+text.charAt(0)                 // 'J'
+text.substring(0, 4)           // "Java"
+text.toLowerCase()             // "java programming"
+text.toUpperCase()             // "JAVA PROGRAMMING"
+text.contains("Program")       // true
+text.indexOf('a')              // 1
+text.lastIndexOf('a')          // 10
+text.replace('a', 'x')         // "Jxvx Progrxmming"
+"  Hello ".trim()              // "Hello"
+"".isEmpty()                   // true
+"  ".isBlank()                 // true (Java 11+)
+"apple,banana,orange".split(",")           // {"apple", "banana", "orange"}
+String.format("Name: %s, Age: %d", "Alice", 25)
+"Hello".concat(" World")       // "Hello World"
+\end{lstlisting}
+
+\subsection{Immutability and \code{StringBuilder}}
+
+\begin{lstlisting}
+String str = "Hello";
+str = str.concat(" World");            // NEW object; old "Hello" unchanged
+
+StringBuilder sb = new StringBuilder("Hello");
+sb.append(" World");                   // same object is modified
+System.out.println(sb);                // Hello World
+
+// Concatenating in a loop with + creates many temporary strings (slow):
+String s = "";
+for (int i = 0; i < 10000; i++) s += i;
+// StringBuilder avoids this (fast):
+StringBuilder sb2 = new StringBuilder();
+for (int i = 0; i < 10000; i++) sb2.append(i);
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y Y}
+\hdr \hc{} & \hc{\code{String}} & \hc{\code{StringBuilder}} \\
+Mutability & Immutable & Mutable \\
+Repeated modification & Slow (new object each time) & Fast \\
+Use when & Value rarely changes & Building text in loops \\
+\end{tabularx}
+
+% =====================================================================
+\section{Arithmetic Operators}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}c l Y}
+\hdr \hc{Op} & \hc{Name} & \hc{Example (\code{a=10, b=3})} \\
++  & Addition & \code{a + b} $=13$ \\
+-  & Subtraction & \code{a - b} $=7$ \\
+*  & Multiplication & \code{a * b} $=30$ \\
+/  & Division & \code{a / b} $=3$ (integer division truncates); \code{10 / 3.0} $=3.333\ldots$ \\
+\%  & Modulus (remainder) & \code{a \% b} $=1$ \\
+\end{tabularx}
+
+\begin{lstlisting}
+System.out.println(-10 % 3);       // -1  (result takes the sign of the dividend)
+System.out.println(10 % -3);       //  1
+
+int x = 5;
+System.out.println(++x);           // pre-increment : 6  (increment, then use)
+System.out.println(x++);           // post-increment: 6  (use, then increment) -> x is 7
+System.out.println(--x);           // pre-decrement : 6
+System.out.println(x--);           // post-decrement: 6  -> x is 5
+
+int y = 10;
+y += 5;    // 15       (y = y + 5)
+y -= 3;    // 12
+y *= 2;    // 24
+y /= 4;    // 6
+y %= 3;    // 0
+\end{lstlisting}
+
+% =====================================================================
+\section{The Bitwise Operators}
+
+Bitwise operators act on the individual bits of integer types.
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}c l Y}
+\hdr \hc{Op} & \hc{Name} & \hc{Rule} \\
+\&  & AND & 1 if both bits are 1 \\
+|   & OR  & 1 if at least one bit is 1 \\
+\^{}  & XOR & 1 if the bits differ \\
+\textasciitilde & NOT (complement) & flips every bit \\
+<<  & Left shift & shifts left, fills with 0 (multiplies by $2^n$) \\
+>>  & Signed right shift & shifts right, \emph{keeps the sign bit} \\
+>>> & Unsigned right shift & shifts right, fills with 0 \\
+\end{tabularx}
+
+\begin{lstlisting}
+int a = 5;   // 0101
+int b = 3;   // 0011
+a & b    // 0001 = 1
+a | b    // 0111 = 7
+a ^ b    // 0110 = 6
+~a       // -6      (flips all 32 bits: ~n == -n - 1)
+a << 1   // 1010 = 10
+a << 2   // 10100 = 20
+a >> 1   // 0010 = 2
+
+int negative = -5;
+negative >> 1     // -3          (sign preserved)
+negative >>> 1    // 2147483645  (zero-filled; the number becomes positive)
+\end{lstlisting}
+
+\subsection{Practical Uses}
+
+\begin{lstlisting}
+if ((num & 1) == 0) System.out.println("even");          // even / odd test
+if ((power & (power - 1)) == 0) System.out.println("power of 2");   // power of two (n > 0)
+
+int flags = 0b0000;
+flags = flags ^ (1 << 2);        // toggle bit 2  -> 0100
+flags = flags ^ (1 << 2);        // toggle again  -> 0000
+\end{lstlisting}
+
+% =====================================================================
+\section{Relational Operators}
+
+Compare two values and return a \code{boolean}.
+
+\begin{center}
+\begin{tabular}{>{\ttfamily}c l @{\hspace{2.5em}} >{\ttfamily}c l}
+\hdr \hc{Op} & \hc{Meaning} & \hc{Op} & \hc{Meaning} \\
+==  & Equal to & <  & Less than \\
+!=  & Not equal to & >=  & Greater than or equal \\
+>   & Greater than & <=  & Less than or equal \\
+\end{tabular}
+\end{center}
+
+\begin{lstlisting}
+int a = 10, b = 20, c = 10;
+a == b    // false        a != b    // true
+a == c    // true         a >= c    // true
+b > a     // true         a <= c    // true
+
+String s1 = "Hello", s2 = "Hello", s3 = new String("Hello");
+s1 == s2          // true   (same pooled object)
+s1 == s3          // false  (different object)
+s1.equals(s3)     // true   (same contents)
+\end{lstlisting}
+
+% =====================================================================
+\section{Boolean Logical Operators}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}c l Y}
+\hdr \hc{Op} & \hc{Name} & \hc{Behaviour} \\
+\&\& & Logical AND & short-circuit: right side skipped if left is \code{false} \\
+|| & Logical OR & short-circuit: right side skipped if left is \code{true} \\
+!  & Logical NOT & inverts the value \\
+\&  & Non-short-circuit AND & always evaluates both sides \\
+|   & Non-short-circuit OR & always evaluates both sides \\
+\^{}  & XOR & true if the operands differ \\
+\end{tabularx}
+
+\begin{center}
+\begin{tabular}{cc|ccccc}
+\hdr \hc{A} & \hc{B} & \hc{A \&\& B} & \hc{A $\|$ B} & \hc{A \^{} B} & \hc{!A} & \\
+T & T & T & T & F & F & \\
+T & F & F & T & T & F & \\
+F & T & F & T & T & T & \\
+F & F & F & F & F & T & \\
+\end{tabular}
+\end{center}
+
+\begin{lstlisting}
+int x = 10;
+if (x > 20 && (x++ > 0)) { }
+System.out.println(x);      // 10 : x++ never ran (short-circuit)
+
+if (x > 20 & (x++ > 0)) { }
+System.out.println(x);      // 11 : both sides were evaluated
+\end{lstlisting}
+
+% =====================================================================
+\section{The Assignment Operator}
+
+The assignment operator \code{=} stores a value in a variable. It is \textbf{right-associative}, and
+\emph{compound} operators combine an operation with assignment.
+
+\begin{lstlisting}
+int a = 10;
+int b, c;
+b = c = 20;                  // c = 20 first, then b = c
+
+int x = 5;
+x += 3;  // 8      x -= 2;  // 6      x *= 4;  // 24
+x /= 3;  // 8      x %= 2;  // 0
+
+int y = 5;                   // 0101
+y &= 3;  // 0001 = 1
+y |= 2;  // 0011 = 3
+y ^= 1;  // 0010 = 2
+y <<= 1; // 0100 = 4
+y >>= 1; // 0010 = 2
+
+String s1 = "Hello";
+String s2 = s1;              // copies the REFERENCE: both name the same object
+\end{lstlisting}
+
+\begin{notebox}
+Compound assignment includes an implicit cast: \code{byte b = 10; b += 5;} compiles, but
+\code{b = b + 5;} does not (the right side is an \code{int}).
+\end{notebox}
+
+% =====================================================================
+\section{The \code{?} Operator (Ternary)}
+
+A shorthand \code{if-else} with three operands.
+
+\begin{lstlisting}[style=work]
+result = condition ? value_if_true : value_if_false;
+\end{lstlisting}
+
+\begin{lstlisting}
+int a = 10, b = 20;
+int max = (a > b) ? a : b;                            // 20
+String result = (7 % 2 == 0) ? "Even" : "Odd";        // "Odd"
+int abs = (value > 0) ? value : -value;               // absolute value
+String display = (name != null) ? name : "Guest";     // null check
+
+int score = 85;                                       // nested ternary
+char grade = (score >= 90) ? 'A' :
+             (score >= 80) ? 'B' :
+             (score >= 70) ? 'C' :
+             (score >= 60) ? 'D' : 'F';               // 'B'
+\end{lstlisting}
+
+% =====================================================================
+\section{Operator Precedence}
+
+Operators with higher precedence are evaluated first. For equal precedence, \textbf{associativity} decides the order.
+
+\begin{center}
+\begin{tabularx}{0.95\linewidth}{c Y l}
+\hdr \hc{Level} & \hc{Operators} & \hc{Associativity} \\
+1 (highest) & \texttt{expr++\ \ expr-{}-} (postfix) & Left to right \\
+2 & \texttt{++expr\ \ -{}-expr\ \ +expr\ \ -expr\ \ \textasciitilde\ \ !} (prefix / unary) & Right to left \\
+3 & \texttt{*\ \ /\ \ \%} & Left to right \\
+4 & \texttt{+\ \ -} & Left to right \\
+5 & \texttt{<{}<\ \ >{}>\ \ >{}>{}>} & Left to right \\
+6 & \texttt{<\ \ >\ \ <=\ \ >=\ \ instanceof} & Left to right \\
+7 & \texttt{==\ \ !=} & Left to right \\
+8 & \texttt{\&} & Left to right \\
+9 & \texttt{\textasciicircum} & Left to right \\
+10 & \texttt{\textbar} & Left to right \\
+11 & \texttt{\&\&} & Left to right \\
+12 & \texttt{\textbar\textbar} & Left to right \\
+13 & \texttt{? :} (ternary) & Right to left \\
+14 (lowest) & \texttt{=\ \ +=\ \ -=\ \ *=\ \ /=\ \ \%=\ \ \ldots} & Right to left \\
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}
+5 + 3 * 2                     // 11   (* before +)
+(5 + 3) * 2                   // 16   (parentheses override)
+10 - 5 - 2                    // 3    (left to right)
+5 > 3 && 2 < 4                // true (relational before logical)
+
+int a = 10;
+++a * 2                       // 22   (prefix ++ binds tighter than *)
+
+int x = 10, y = 5, z = 2;
+x + y * z - (x / y) + z++     // 10 + 10 - 2 + 2 = 20  (z becomes 3)
+
+int i, j, k;
+i = j = k = 5;               // right to left: k=5, j=k, i=j
+\end{lstlisting}
+
+% =====================================================================
+\section{Using Parentheses}
+
+Parentheses \code{( )} override the default precedence and make intent clear.
+
+\begin{lstlisting}
+10 + 20 / 5 - 2 * 3                     // 10 + 4 - 6          = 8
+(10 + 20) / (5 - 2) * 3                 // 30 / 3 * 3          = 30
+
+int a = 5, b = 3, c = 2, d = 4;
+(a + b) * (c - d) / (a % b)             // 8 * (-2) / 2        = -8
+((a + b) * (c - d)) / ((a % b) + (b % c))   // -16 / 3         = -5 (integer division)
+
+(a > b) && (c < d) || (a == c)          // true
+(a > b) && ((c < d) || (a == c))        // true
+
+int flags = (1 << 2) | (1 << 5) | (1 << 7);   // parentheses are REQUIRED here
+\end{lstlisting}
+
+\begin{tipbox}
+Even when not strictly required, parentheses improve readability -- especially when mixing bitwise,
+relational and logical operators, whose precedence is easy to misremember.
+\end{tipbox}
+
+% =====================================================================
+\section{Java's Selection Statements}
+\label{sec:selection}
+
+Selection statements let a program choose between paths of execution.
+
+\subsection{\code{if} / \code{else}}
+
+\begin{lstlisting}
+int marks = 85;
+if (marks >= 40) System.out.println("You passed!");          // simple if
+
+if (marks >= 50) System.out.println("Above 50");              // if-else
+else             System.out.println("Below 50");
+
+if (marks >= 90)      System.out.println("A+");               // if-else-if ladder
+else if (marks >= 80) System.out.println("A");
+else if (marks >= 70) System.out.println("B");
+else                  System.out.println("F");
+
+int age = 22;  boolean hasLicense = true;                     // nested if
+if (age >= 18) {
+    if (hasLicense) System.out.println("You can drive");
+    else            System.out.println("Get a license first");
+} else {
+    System.out.println("Too young to drive");
+}
+
+int year = 2024;                                              // leap-year test
+if ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0))
+    System.out.println(year + " is a leap year");
+\end{lstlisting}
+
+\subsection{\code{switch}}
+
+The selector may be \code{byte}, \code{short}, \code{char}, \code{int}, an enum, or a \code{String} (Java 7+).
+
+\begin{lstlisting}
+int day = 3;
+String dayName;
+switch (day) {
+    case 1:  dayName = "Monday";    break;
+    case 2:  dayName = "Tuesday";   break;
+    case 3:  dayName = "Wednesday"; break;
+    default: dayName = "Other";
+}
+
+char grade = 'B';                       // several labels, one action
+switch (grade) {
+    case 'A':
+    case 'B':  System.out.println("Good");  break;
+    case 'C':  System.out.println("Average"); break;
+    default:   System.out.println("Fail");
+}
+
+switch (fruit.toLowerCase()) {          // strings (Java 7+)
+    case "apple":  System.out.println("red or green"); break;
+    case "banana": System.out.println("yellow");       break;
+    default:       System.out.println("unknown");
+}
+\end{lstlisting}
+
+\begin{warnbox}[Fall-through]
+Without \code{break}, execution \emph{falls through} into the next case. For \code{x = 2} the code below prints
+\code{Two Three Default}.
+\end{warnbox}
+
+\begin{lstlisting}
+switch (x) {
+    case 1:  System.out.print("One ");
+    case 2:  System.out.print("Two ");
+    case 3:  System.out.print("Three ");
+    default: System.out.print("Default");
+}
+\end{lstlisting}
+
+\subsubsection{Switch expressions (Java 14+)}
+
+The arrow form returns a value, never falls through, and needs no \code{break}. \code{yield} returns a value from a
+colon-style block.
+
+\begin{lstlisting}
+int month = 2;
+int days = switch (month) {
+    case 1, 3, 5, 7, 8, 10, 12 -> 31;
+    case 4, 6, 9, 11           -> 30;
+    case 2                     -> 28;
+    default                    -> 0;
+};
+
+String word = switch (number) {
+    case 1:  yield "One";
+    case 2:  yield "Two";
+    default: yield "Other";
+};
+\end{lstlisting}
+
+% =====================================================================
+\section{Iteration Statements}
+
+Loops repeat a block of code while a condition holds.
+
+\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}l Y}
+\hdr \hc{Loop} & \hc{When to use} \\
+for      & Number of iterations is known \\
+while    & Condition tested \emph{before} each iteration (may run zero times) \\
+do-while & Condition tested \emph{after} each iteration (runs at least once) \\
+for-each & Visit every element of an array or collection \\
+\end{tabularx}
+
+\subsection{\code{for} Loop}
+
+\begin{lstlisting}
+for (int i = 1; i <= 10; i++) System.out.print(i + " ");     // 1 to 10
+for (int i = 10; i >= 1; i--) System.out.print(i + " ");     // countdown
+for (int i = 0, j = 10; i <= 5; i++, j--)                    // two variables
+    System.out.println("i = " + i + ", j = " + j);
+
+for (;;) { /* infinite loop: leave with break */ }
+
+for (int i = 1; i <= 5; i++) {                               // nested: 5x5 table
+    for (int j = 1; j <= 5; j++) System.out.printf("%4d", i * j);
+    System.out.println();
+}
+
+int[] numbers = {10, 20, 30, 40, 50};
+for (int num : numbers) System.out.print(num + " ");         // for-each
+
+int[][] matrix = {{1, 2}, {3, 4}, {5, 6}};
+for (int[] row : matrix)                                     // for-each on 2-D
+    for (int val : row) System.out.print(val + " ");
+\end{lstlisting}
+
+\subsection{\code{while} Loop}
+
+\begin{lstlisting}
+int i = 1;
+while (i <= 10) { System.out.print(i + " "); i++; }
+
+int num = 12345, sum = 0;                  // sum of digits
+while (num > 0) { sum += num % 10; num /= 10; }
+System.out.println(sum);                   // 15
+
+int number = 12345, reversed = 0, temp = number;   // reverse a number
+while (temp > 0) { reversed = reversed * 10 + temp % 10; temp /= 10; }
+System.out.println(reversed);              // 54321
+
+Scanner sc = new Scanner(System.in);       // sentinel-controlled loop
+int input, total = 0, count = 0;
+while (true) {
+    input = sc.nextInt();
+    if (input == 0) break;                 // 0 means stop
+    total += input;  count++;
+}
+if (count > 0) System.out.println("Average: " + (double) total / count);
+\end{lstlisting}
+
+\subsection{\code{do-while} Loop}
+
+The body always runs at least once.
+
+\begin{lstlisting}
+int i = 10;
+do {
+    System.out.print(i + " ");             // prints 10 even though i <= 5 is false
+    i++;
+} while (i <= 5);
+
+Scanner sc = new Scanner(System.in);       // menu-driven program
+int choice;
+do {
+    System.out.println("1. Hello   2. Date   3. Exit");
+    choice = sc.nextInt();
+    switch (choice) {
+        case 1:  System.out.println("Hello!"); break;
+        case 2:  System.out.println(java.time.LocalDate.now()); break;
+        case 3:  System.out.println("Goodbye!"); break;
+        default: System.out.println("Invalid choice");
+    }
+} while (choice != 3);
+\end{lstlisting}
+
+% =====================================================================
+\section{Jump Statements}
+\label{sec:jump}
+
+\code{break}, \code{continue} and \code{return} transfer control elsewhere.
+
+\subsection{\code{break}}
+
+Terminates the nearest enclosing loop or \code{switch}. A \emph{labelled} break exits an outer loop.
+
+\begin{lstlisting}
+for (int i = 1; i <= 100; i++) {
+    if (i % 7 == 0) { System.out.println("Found: " + i); break; }   // Found: 7
+}
+
+for (int i = 1; i <= 3; i++)               // break leaves the INNER loop only
+    for (int j = 1; j <= 3; j++) {
+        if (j == 2) break;
+        System.out.println("i=" + i + ", j=" + j);
+    }
+
+outer:                                     // labelled break leaves BOTH loops
+for (int i = 1; i <= 3; i++) {
+    for (int j = 1; j <= 3; j++) {
+        if (i == 2 && j == 2) break outer;
+        System.out.println("i=" + i + ", j=" + j);
+    }
+}
+\end{lstlisting}
+
+\subsection{\code{continue}}
+
+Skips the rest of the current iteration and goes to the next one.
+
+\begin{lstlisting}
+for (int i = 1; i <= 10; i++) {
+    if (i % 2 == 0) continue;              // skip even numbers
+    System.out.print(i + " ");             // 1 3 5 7 9
+}
+
+outer:
+for (int x = 1; x <= 3; x++) {
+    for (int y = 1; y <= 3; y++) {
+        if (x == 2 && y == 2) continue outer;   // next iteration of the OUTER loop
+        System.out.println("x=" + x + ", y=" + y);
+    }
+}
+\end{lstlisting}
+
+\begin{warnbox}
+In a \code{while} loop, make sure the update statement runs \emph{before} \code{continue}, or the loop can become infinite.
+\end{warnbox}
+
+\subsection{\code{return}}
+
+Exits the current method, optionally giving a value back to the caller.
+
+\begin{lstlisting}
+static int add(int a, int b) { return a + b; }
+
+static void printMessage(String msg) {
+    if (msg == null || msg.isEmpty()) return;   // early exit from a void method
+    System.out.println("Message: " + msg);
+}
+
+static int divide(int a, int b) {
+    if (b == 0) { System.out.println("Cannot divide by zero"); return -1; }
+    return a / b;
+}
+
+static int max(int a, int b, int c) {           // several return points
+    if (a >= b && a >= c) return a;
+    if (b >= a && b >= c) return b;
+    return c;
+}
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}l Y}
+\hdr \hc{Statement} & \hc{Effect} \\
+break    & Leaves the loop or switch (labelled: an outer loop) \\
+continue & Skips to the next iteration (labelled: of an outer loop) \\
+return   & Leaves the method, optionally returning a value \\
+\end{tabularx}
+
+% =====================================================================
+\section{Quick Reference -- Module 1}
+
+\subsection{Primitive Types}
+
+\begin{tabularx}{\linewidth}{>{\ttfamily}l l Y}
+\hdr \hc{Type} & \hc{Size} & \hc{Range} \\
+byte    & 1 byte  & $-128$ to $127$ \\
+short   & 2 bytes & $-32{,}768$ to $32{,}767$ \\
+int     & 4 bytes & $-2^{31}$ to $2^{31}-1$ \\
+long    & 8 bytes & $-2^{63}$ to $2^{63}-1$ \\
+float   & 4 bytes & $\approx\pm3.4\times10^{38}$ (about 7 digits) \\
+double  & 8 bytes & $\approx\pm1.8\times10^{308}$ (about 15 digits) \\
+char    & 2 bytes & $0$ to $65{,}535$ \\
+boolean & 1 bit   & true / false \\
+\end{tabularx}
+
+\subsection{Control Statements}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}l Y}
+\hdr \hc{Type} & \hc{Keywords} \\
+Selection & \code{if}, \code{else}, \code{switch}, \code{case}, \code{default} \\
+Iteration & \code{for}, \code{while}, \code{do-while} \\
+Jump      & \code{break}, \code{continue}, \code{return} \\
+\end{tabularx}
+
+\subsection{Points to Remember}
+
+\begin{examtip}
+\begin{itemize}
+  \item Java is strongly typed; widening is automatic, narrowing needs a cast.
+  \item \code{byte}/\code{short}/\code{char} are promoted to \code{int} in expressions.
+  \item Integer division truncates; \code{\%} takes the sign of the dividend.
+  \item \code{==} compares references for objects; use \code{.equals()} for contents.
+  \item Strings are immutable; use \code{StringBuilder} for repeated changes.
+  \item \code{\&\&} and \code{||} short-circuit; \code{\&} and \code{|} do not.
+  \item A \code{switch} falls through unless there is a \code{break}.
+  \item \code{do-while} always executes its body at least once.
+\end{itemize}
+\end{examtip}
+
+\begin{center}\color{gray}\small --- End of Module 1: An Overview of Java ---\end{center}
+
+\end{document}
